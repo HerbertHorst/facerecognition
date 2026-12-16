@@ -58,6 +58,11 @@ class FaceParticipationTest extends TestCase {
 			'no face' => [Face::MANUAL_STATE_NO_FACE, false, 100, 0.0, 'excluded', 'no_face'],
 			'no face, still groupable' => [Face::MANUAL_STATE_NO_FACE, true, 100, 1.0, 'excluded', 'no_face'],
 
+			// A marking whose search could not run is out because of that, and
+			// not for being without a face: nobody knows what is in it.
+			'search failed' => [Face::MANUAL_STATE_FAILED, true, 100, 0.0, 'excluded', 'search_failed'],
+			'search failed after it found no face' => [Face::MANUAL_STATE_FAILED, false, 100, 0.0, 'excluded', 'search_failed'],
+
 			// Taken out of its group by the user.
 			'detached face of the analysis' => [null, false, 100, 1.0, 'excluded', 'detached'],
 			'detached after the search found it' => [Face::MANUAL_STATE_FOUND, false, 100, 1.0, 'excluded', 'detached'],

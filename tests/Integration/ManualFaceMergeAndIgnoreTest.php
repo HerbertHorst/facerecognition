@@ -220,6 +220,42 @@ class ManualFaceMergeAndIgnoreTest extends ManualFaceIntegrationTestCase {
 	}
 
 	/**
+	 * A face in a hidden group with other faces was not ignored on its own:
+	 * the user hid the whole group. Given back to the clustering it would
+	 * join the faces it looks like, in that same hidden group, and be ignored
+	 * again. It gets a visible group of its own instead and stays there.
+	 */
+	public function testAFaceTakenOutOfAHiddenGroupStaysOut() {
+		$clusterMapper = $this->container->query(ClusterMapper::class);
+
+		// Three faces that look the same, grouped by the clustering, and hidden.
+		$faces = [];
+		foreach ([0.0, 0.0001, 0.0002] as $offset) {
+			$faces[] = $this->insertDetectedFace(self::descriptor($offset), 100, 1.0)->getId();
+		}
+		$this->runClustering();
+		$group = $this->row($faces[0])['cluster'];
+		$this->assertNotNull($group);
+		$this->assertEquals($group, $this->row($faces[1])['cluster']);
+		$this->assertEquals($group, $this->row($faces[2])['cluster']);
+		$clusterMapper->setVisibility($group, false);
+
+		$this->assertEquals([$faces[1]], $this->service()->unignore($this->user->getUID(), [$this->face($faces[1])]));
+
+		$own = $this->row($faces[1])['cluster'];
+		$this->assertNotNull($own);
+		$this->assertNotEquals($group, $own);
+		$this->assertFalse($this->isHidden($own));
+		$this->assertFalse($this->row($faces[1])['is_groupable'], 'Like a face the user took out of its group');
+		$this->assertTrue($this->isHidden($group), 'The others stay hidden');
+		$this->assertEquals($group, $this->row($faces[0])['cluster']);
+
+		$this->runClustering();
+		$this->assertEquals($own, $this->row($faces[1])['cluster'], 'The clustering does not put it back');
+		$this->assertFalse($this->isHidden($this->row($faces[1])['cluster']));
+	}
+
+	/**
 	 * A marking whose search found no face, and that the user ignored, stays
 	 * out of the clustering when the analysis finds a face there: in its
 	 * hidden group it would be a sample, and faces would join it there.

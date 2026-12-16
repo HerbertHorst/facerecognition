@@ -23,6 +23,7 @@ namespace OCA\FaceRecognition\Tests\Unit;
 use Test\TestCase;
 
 use OCP\IRequest;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 
 use OCA\FaceRecognition\Controller\ClusterController;
@@ -80,8 +81,13 @@ class ClusterControllerTest extends TestCase {
 			self::USER
 		);
 
-		// The cluster 3 is the user's.
-		$this->clusterMapper->method('find')->with(self::USER, 3)->willReturn($this->makeCluster(3, null));
+		// The cluster 3 is the user's, and no other is.
+		$this->clusterMapper->method('find')->willReturnCallback(function (string $userId, int $clusterId): Cluster {
+			if ($userId !== self::USER || $clusterId !== 3) {
+				throw new DoesNotExistException('No cluster ' . $clusterId . ' of ' . $userId);
+			}
+			return $this->makeCluster(3, null);
+		});
 	}
 
 	private function makeCluster(int $id, ?int $personId): Cluster {
@@ -177,6 +183,25 @@ class ClusterControllerTest extends TestCase {
 		$this->assertEquals(Http::STATUS_OK, $resp->getStatus());
 		$this->assertEquals(8, $resp->getData()['id']);
 		$this->assertEquals('Bob', $resp->getData()['name']);
+	}
+
+	// --- setVisibility ----------------------------------------------------
+
+	public function testAnOwnClusterIsHidden() {
+		$this->clusterMapper->expects($this->once())->method('setVisibility')->with(3, false);
+
+		$this->assertEquals(Http::STATUS_OK, $this->controller->setVisibility(3, false)->getStatus());
+	}
+
+	/**
+	 * The cluster comes from the request: one of somebody else is not hidden,
+	 * which would take its name away too, and it is not said to exist.
+	 */
+	public function testAClusterOfAnotherUserIsNotHidden() {
+		$this->clusterMapper->expects($this->never())->method('setVisibility');
+
+		$this->assertEquals(Http::STATUS_NOT_FOUND, $this->controller->setVisibility(99, false)->getStatus());
+		$this->assertEquals(Http::STATUS_NOT_FOUND, $this->controller->setVisibility(99, true)->getStatus());
 	}
 
 	// --- detachFace -------------------------------------------------------

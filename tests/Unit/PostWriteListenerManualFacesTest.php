@@ -29,9 +29,9 @@ use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
 use OCA\FaceRecognition\Db\ClusterMapper;
+use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ImageMapper;
-use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Listener\PostWriteListener;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
@@ -39,21 +39,23 @@ use OCA\FaceRecognition\Service\SettingsService;
 use Test\TestCase;
 
 /**
- * A new version of a photo drops the faces of the old one, and with them its
- * regions: what their search found belongs to the old version.
+ * A new version of a photo drops the faces the analysis found on the old one,
+ * and keeps what the user put there by hand: writing the date or the place of
+ * a photo into its metadata is a new version too, and nothing would bring a
+ * marking back.
  */
-class PostWriteListenerRegionsTest extends TestCase {
+class PostWriteListenerManualFacesTest extends TestCase {
 
 	private const IMAGE_ID = 42;
 
 	/** @var ImageMapper|\PHPUnit\Framework\MockObject\MockObject */
 	private $imageMapper;
 
-	/** @var ManualRegionMapper|\PHPUnit\Framework\MockObject\MockObject */
-	private $regionMapper;
+	/** @var FaceMapper|\PHPUnit\Framework\MockObject\MockObject */
+	private $faceMapper;
 
-	/** @var LoggerInterface|\PHPUnit\Framework\MockObject\MockObject */
-	private $logger;
+	/** @var ClusterMapper|\PHPUnit\Framework\MockObject\MockObject */
+	private $clusterMapper;
 
 	/** @var PostWriteListener */
 	private $listener;
@@ -62,8 +64,8 @@ class PostWriteListenerRegionsTest extends TestCase {
 		parent::setUp();
 
 		$this->imageMapper = $this->createMock(ImageMapper::class);
-		$this->regionMapper = $this->createMock(ManualRegionMapper::class);
-		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->faceMapper = $this->createMock(FaceMapper::class);
+		$this->clusterMapper = $this->createMock(ClusterMapper::class);
 
 		$userManager = $this->createMock(IUserManager::class);
 		$userManager->method('userExists')->willReturn(true);
@@ -78,12 +80,9 @@ class PostWriteListenerRegionsTest extends TestCase {
 		$fileService->method('isUserFile')->willReturn(true);
 		$fileService->method('isUnderNoDetection')->willReturn(false);
 
-		$faceMapper = $this->createMock(FaceMapper::class);
-		$faceMapper->method('findByImage')->willReturn([]);
-
-		$this->listener = new PostWriteListener($this->logger, $userManager,
-			$this->createMock(IUserSession::class), $faceMapper, $this->imageMapper,
-			$this->createMock(ClusterMapper::class), $this->regionMapper, $settingsService, $fileService);
+		$this->listener = new PostWriteListener($this->createMock(LoggerInterface::class), $userManager,
+			$this->createMock(IUserSession::class), $this->faceMapper, $this->imageMapper,
+			$this->clusterMapper, $settingsService, $fileService);
 	}
 
 	private function write(): void {
@@ -98,38 +97,52 @@ class PostWriteListenerRegionsTest extends TestCase {
 		$this->listener->handle(new NodeWrittenEvent($node));
 	}
 
-	public function testANewVersionOfAPhotoDropsItsRegions() {
-		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->regionMapper->expects($this->once())->method('removeFromImage')->with(self::IMAGE_ID);
-
-		$this->write();
+	private function faceInCluster(?int $clusterId): Face {
+		$face = new Face();
+		$face->setCluster($clusterId);
+		return $face;
 	}
 
-	public function testANewPhotoHasNoRegionsToDrop() {
-		$this->imageMapper->method('imageExists')->willReturn(null);
-		$this->regionMapper->expects($this->never())->method('removeFromImage');
-
-		$this->write();
-	}
-
-	public function testBeforeTheMigrationThereIsNothingToDrop() {
+	/**
+	 * Only the faces of the analysis go, and never all the faces of the
+	 * photo: the analysis is queued again and finds its own.
+	 */
+	public function testANewVersionOfAPhotoDropsOnlyTheFacesOfTheAnalysis() {
 		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
-		$this->regionMapper->method('isAvailable')->willReturn(false);
-		$this->regionMapper->expects($this->never())->method('removeFromImage');
+		$this->imageMapper->expects($this->once())->method('resetImage');
+		$this->faceMapper->expects($this->once())->method('removeAnalysisFacesFromImage')->with(self::IMAGE_ID)->willReturn([]);
+		$this->faceMapper->expects($this->never())->method('removeFromImage');
 
 		$this->write();
 	}
 
 	/**
-	 * Saving the file must not fail because the regions could not be removed.
+	 * The clusters the dropped faces were in are removed if that left them
+	 * empty, and the ones of the faces that stay are not looked at.
 	 */
-	public function testAFailureToDropTheRegionsDoesNotFailTheWrite() {
+	public function testTheClustersOfTheDroppedFacesAreRemovedIfEmpty() {
 		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->regionMapper->method('removeFromImage')->willThrowException(new \RuntimeException('deadlock'));
-		$this->logger->expects($this->once())->method('warning')
-			->with($this->stringContains('[manual faces] The regions of the previous version of photo.jpg could not be removed: deadlock'));
+		$this->faceMapper->method('removeAnalysisFacesFromImage')->willReturn([
+			$this->faceInCluster(7),
+			$this->faceInCluster(null),
+			$this->faceInCluster(9),
+		]);
+
+		$checked = [];
+		$this->clusterMapper->method('removeIfEmpty')->willReturnCallback(function (int $clusterId) use (&$checked) {
+			$checked[] = $clusterId;
+		});
+
+		$this->write();
+
+		$this->assertEquals([7, 9], $checked);
+	}
+
+	public function testANewPhotoHasNoFacesToDrop() {
+		$this->imageMapper->method('imageExists')->willReturn(null);
+		$this->imageMapper->expects($this->once())->method('insert');
+		$this->faceMapper->expects($this->never())->method('removeAnalysisFacesFromImage');
+		$this->faceMapper->expects($this->never())->method('removeFromImage');
 
 		$this->write();
 	}

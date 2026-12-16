@@ -32,6 +32,7 @@ use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Helper\FaceParticipation;
 use OCA\FaceRecognition\Helper\FaceRect;
 use OCA\FaceRecognition\Helper\ManualFaceDetector;
+use OCA\FaceRecognition\Helper\UnusableRegionException;
 
 use OCA\FaceRecognition\Model\IModel;
 use OCA\FaceRecognition\Model\ModelManager;
@@ -51,8 +52,12 @@ use OCA\FaceRecognition\Service\SettingsService;
  * them, so the user can tell why.
  *
  * Nothing that goes wrong here leaves the task, for the same reason as in
- * ManualFaceDescriptorTask. A region that fails is recorded as failed, with the
- * reason, and it is not tried again.
+ * ManualFaceDescriptorTask. A region that fails is recorded as failed, and it
+ * is not tried again. The reason is recorded with it when it is about the
+ * photo or the region, which the user can do something about; what goes wrong
+ * inside the server stays in the log, and the user is only told that it did.
+ * When several searches in a row fail that way, the rest is left for the next
+ * run.
  */
 class ManualRegionTask extends FaceRecognitionBackgroundTask {
 
@@ -65,6 +70,21 @@ class ManualRegionTask extends FaceRecognitionBackgroundTask {
 	 * With a fixed margin its share shrinks as the region grows.
 	 */
 	public const REGION_MARGIN = 64;
+
+	/**
+	 * What the user is told when a search could not run for a reason that is
+	 * inside the server. The reason itself may name hosts, paths or tables.
+	 */
+	public const INTERNAL_FAILURE = 'the search could not run, the administrator finds the reason in the log of the server';
+
+	/**
+	 * Searches that may fail in a row, for a reason that is not the region,
+	 * before the rest is left for the next run.
+	 */
+	private const MAX_FAILURES_IN_A_ROW = 3;
+
+	/** @var int Searches that failed since the last one that ran */
+	private $failuresInARow = 0;
 
 	/** @var FaceMapper */
 	private $faceMapper;
@@ -160,6 +180,11 @@ class ManualRegionTask extends FaceRecognitionBackgroundTask {
 			foreach ($pending as $row) {
 				$this->searchRegion($model, $userId, $row, $minFaceSize, $minConfidence);
 				yield;
+
+				if ($this->failuresInARow >= self::MAX_FAILURES_IN_A_ROW) {
+					$this->warn('The search failed for ' . $this->failuresInARow . ' regions in a row, so the cause is not the regions: the rest is left for the next run');
+					return;
+				}
 			}
 		}
 	}
@@ -181,6 +206,9 @@ class ManualRegionTask extends FaceRecognitionBackgroundTask {
 				'width'  => (int) $row['width'],
 				'height' => (int) $row['height'],
 			], self::REGION_MARGIN, self::REGION_MARGIN);
+
+			// The search ran, whatever it found.
+			$this->failuresInARow = 0;
 
 			// A find in the place of a face the photo already has is that same
 			// face, found again, and it is left as it is.
@@ -233,10 +261,18 @@ class ManualRegionTask extends FaceRecognitionBackgroundTask {
 
 			$this->regionMapper->markDone($regionId, $found, $tooSmall, $lowConfidence);
 			$this->log('Region ' . $regionId . ': ' . $found . ' new face(s), of them ' . $tooSmall . ' too small and ' . $lowConfidence . ' below the minimum confidence');
-		} catch (\Throwable $e) {
+		} catch (UnusableRegionException $e) {
+			// The photo or the region itself, in words written for the user.
 			$this->warn('Region ' . $regionId . ' on file ' . $row['file'] . ' of user ' . $userId . ': could not be searched (' . $e->getMessage() . ')');
 			$this->logDebug((string) $e);
 			$this->giveUp($regionId, $e->getMessage());
+		} catch (\Throwable $e) {
+			// Anything else is inside the server, and its message may name
+			// hosts, paths or tables: it goes to the log, not to the user.
+			$this->failuresInARow++;
+			$this->warn('Region ' . $regionId . ' on file ' . $row['file'] . ' of user ' . $userId . ': could not be searched (' . $e->getMessage() . ')');
+			$this->logDebug((string) $e);
+			$this->giveUp($regionId, self::INTERNAL_FAILURE);
 		} finally {
 			// Clean up any temporary files (crop + external file copies).
 			try {

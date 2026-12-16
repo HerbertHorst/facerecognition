@@ -241,22 +241,28 @@ class BackgroundService {
 				$task_classes[] = DisabledUserRemovalTask::class;
 				$task_classes[] = StaleImagesRemovalTask::class;
 				$task_classes[] = AddMissingImagesTask::class;
-				$task_classes[] = EnumerateImagesMissingFacesTask::class;
-				$task_classes[] = ImageProcessingTask::class;
+				// What the user marked by hand is searched before the analysis
+				// and not after it: the analysis of a big library spends the
+				// whole time of every run for weeks, and a handful of markings
+				// would wait all that time behind it.
 				$task_classes[] = ManualFaceDescriptorTask::class;
 				$task_classes[] = ManualRegionTask::class;
+				$task_classes[] = EnumerateImagesMissingFacesTask::class;
+				$task_classes[] = ImageProcessingTask::class;
 				$task_classes[] = CreateClustersTask::class;
 				break;
 			case 'default-mode':
 			default:
 				$task_classes[] = DisabledUserRemovalTask::class;
 				$task_classes[] = StaleImagesRemovalTask::class;
+				// Before the clustering, so that what they find is placed in
+				// the same run, and before the analysis, see above.
+				$task_classes[] = ManualFaceDescriptorTask::class;
+				$task_classes[] = ManualRegionTask::class;
 				$task_classes[] = CreateClustersTask::class;
 				$task_classes[] = AddMissingImagesTask::class;
 				$task_classes[] = EnumerateImagesMissingFacesTask::class;
 				$task_classes[] = ImageProcessingTask::class;
-				$task_classes[] = ManualFaceDescriptorTask::class;
-				$task_classes[] = ManualRegionTask::class;
 				break;
 		}
 

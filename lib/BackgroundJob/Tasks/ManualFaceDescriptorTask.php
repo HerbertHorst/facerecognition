@@ -29,6 +29,7 @@ use OCA\FaceRecognition\Db\FaceMapper;
 
 use OCA\FaceRecognition\Helper\FaceRect;
 use OCA\FaceRecognition\Helper\ManualFaceDetector;
+use OCA\FaceRecognition\Helper\UnusableRegionException;
 
 use OCA\FaceRecognition\Model\IModel;
 use OCA\FaceRecognition\Model\ModelManager;
@@ -56,8 +57,12 @@ use OCA\FaceRecognition\Service\SettingsService;
  *
  * Nothing that goes wrong here leaves the task: the background job treats any
  * exception of a task as fatal, and would stop the analysis and the clustering
- * of every user with it. A marking that fails is recorded as having no face,
- * so it is not tried again on every run.
+ * of every user with it. A marking on a photo that cannot be read is recorded
+ * as having no face. One whose search could not run for another reason, like
+ * a model or a storage that does not answer, is recorded as failed, which is
+ * shown as such and can be asked for again; neither is tried again on every
+ * run. When several searches in a row fail that way the cause is not the
+ * markings, and the rest of them is left waiting for the next run.
  */
 class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 
@@ -66,6 +71,15 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	 * fraction of the rectangle size. Detectors work better with some margin.
 	 */
 	private const CROP_MARGIN = 0.4;
+
+	/**
+	 * Searches that may fail in a row, for a reason that is not the marking,
+	 * before the rest is left for the next run.
+	 */
+	private const MAX_FAILURES_IN_A_ROW = 3;
+
+	/** @var int Searches that failed since the last one that ran */
+	private $failuresInARow = 0;
 
 	/** @var FaceMapper */
 	private $faceMapper;
@@ -156,6 +170,11 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 			foreach ($pending as $row) {
 				$this->computeDescriptorForFace($model, $userId, $row);
 				yield;
+
+				if ($this->failuresInARow >= self::MAX_FAILURES_IN_A_ROW) {
+					$this->warn('The search failed for ' . $this->failuresInARow . ' markings in a row, so the cause is not the markings: the rest is left for the next run');
+					return;
+				}
 			}
 		}
 	}
@@ -180,6 +199,9 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 				(int) round($drawn['width'] * self::CROP_MARGIN),
 				(int) round($drawn['height'] * self::CROP_MARGIN),
 				min($drawn['width'], $drawn['height']));
+
+			// The search ran, whatever it found.
+			$this->failuresInARow = 0;
 
 			if (count($faces) === 0) {
 				$this->log('Manual face ' . $faceId . ': no face detected in the marked region, excluding it from clustering');
@@ -218,11 +240,19 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 				$best['confidence'], $boxAdjusted
 			);
 			$this->log('Manual face ' . $faceId . ': descriptor computed with a confidence of ' . $best['confidence']);
-		} catch (\Throwable $e) {
-			// Robustness: a single unreadable/odd region must never crash the job.
+		} catch (UnusableRegionException $e) {
+			// The photo or the region itself: searching again changes nothing.
 			$this->warn('Manual face ' . $faceId . ' on file ' . $row['file'] . ' of user ' . $userId . ': could not compute a descriptor (' . $e->getMessage() . '), excluding it from clustering');
 			$this->logDebug((string) $e);
 			$this->giveUp($faceId);
+		} catch (\Throwable $e) {
+			// Robustness: a single search that cannot run must never crash the
+			// job. It says nothing about the marking, so the marking is not
+			// recorded as having no face: it failed, and can be asked for again.
+			$this->failuresInARow++;
+			$this->warn('Manual face ' . $faceId . ' on file ' . $row['file'] . ' of user ' . $userId . ': the search could not run (' . $e->getMessage() . '), it is recorded as failed and can be asked for again');
+			$this->logDebug((string) $e);
+			$this->fail($faceId);
 		} finally {
 			// Clean up any temporary files (crop + external file copies).
 			try {
@@ -249,7 +279,15 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 			return false;
 		}
 
-		$same = ManualFaceService::sameFace($found, $this->faceMapper->findComparableFacesOfImage((int) $row['image']));
+		// The marking itself is not one of the faces it could be: one that is
+		// searched again is still where its last search put it.
+		$markingId = (int) $row['id'];
+		$others = array_filter($this->faceMapper->findComparableFacesOfImage((int) $row['image']),
+			function ($face) use ($markingId): bool {
+				return (int) $face->getId() !== $markingId;
+			});
+
+		$same = ManualFaceService::sameFace($found, $others);
 		if (is_null($same)) {
 			return false;
 		}
@@ -291,6 +329,20 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 			$this->faceMapper->markManualFaceNotGroupable($faceId);
 		} catch (\Throwable $e) {
 			$this->warn('Manual face ' . $faceId . ': could not record that it has no face either (' . $e->getMessage() . '), it is left for the next run');
+			$this->logDebug((string) $e);
+		}
+	}
+
+	/**
+	 * Records that the search of the marking could not run, so that it is not
+	 * taken again on every run, and the user can see it and ask for it again.
+	 * If even that fails, it is left pending for the next run.
+	 */
+	private function fail(int $faceId): void {
+		try {
+			$this->faceMapper->markManualFaceFailed($faceId);
+		} catch (\Throwable $e) {
+			$this->warn('Manual face ' . $faceId . ': could not record that its search failed either (' . $e->getMessage() . '), it is left for the next run');
 			$this->logDebug((string) $e);
 		}
 	}

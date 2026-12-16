@@ -605,6 +605,31 @@ $this->clusterMapper  = $clusterMapper;
 	}
 
 	/**
+	 * Asks for the search of markings again, after it failed or found no
+	 * face: they wait for the next run of the background job, like new ones.
+	 * Markings that wait already, or have their face, are left as they are,
+	 * and so are faces that are no markings.
+	 *
+	 * @NoAdminRequired
+	 * @CORS
+	 * @NoCSRFRequired
+	 *
+	 * @param int[] $faceIds
+	 */
+	public function searchFacesAgain(array $faceIds = []): JSONResponse {
+		$faces = $this->ownFaces($faceIds);
+		if ($faces instanceof JSONResponse)
+			return $faces;
+
+		if (!$this->faceMapper->hasManualStateColumn())
+			return $this->notMigrated('searches of markings');
+
+		$waiting = $this->manualFaceService->searchAgain($this->userId, $faces);
+
+		return new JSONResponse(['faceIds' => $waiting], Http::STATUS_OK);
+	}
+
+	/**
 	 * The faces of a request, all of them the user's, or the answer that
 	 * refuses the request: the faces come from the client, and have to be
 	 * checked before anything is written.
@@ -752,11 +777,13 @@ $this->clusterMapper  = $clusterMapper;
 			$resp[] = $this->describeFace($face, $withState, $clusterSizes, $names, $ignored, $limits);
 		}
 
-		return new JSONResponse([
-			'faces'   => $resp,
-			'regions' => $this->regionsOfFile($modelId, $fileId),
-			'limits'  => $limits,
-		], Http::STATUS_OK);
+		$answer = [
+			'faces'        => $resp,
+			'regions'      => $this->regionsOfFile($modelId, $fileId),
+			'limits'       => $limits,
+		];
+
+		return new JSONResponse($answer, Http::STATUS_OK);
 	}
 
 	/**

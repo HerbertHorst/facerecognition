@@ -98,6 +98,36 @@ class ManualFaceClusteringTest extends ManualFaceIntegrationTestCase {
 	}
 
 	/**
+	 * A marking whose search could not run waits like one that was never
+	 * searched: it is neither put in a cluster of its own nor compared, and
+	 * it is not what the search takes on its next run. Whether it has a
+	 * descriptor is told by its state, and not by comparing the column, which
+	 * the databases do not do alike.
+	 */
+	public function testAMarkingWhoseSearchFailedIsLeftAloneByTheClustering() {
+		[$minSize, $minConfidence] = $this->minimums();
+		$image = $this->upload('lenna.jpg', $this->lenna());
+
+		$failed = $this->insertMarking($image->getId(), 10, 10, 100, 100);
+		// As big and as certain as a face that takes part.
+		$this->setColumns($failed->getId(), ['confidence' => 1.0]);
+		$this->faceMapper->markManualFaceFailed($failed->getId());
+
+		$this->assertNotContains($failed->getId(), $this->pending());
+		$this->assertNotContains($failed->getId(), $this->nonGroupable());
+		$this->assertNotContains($failed->getId(), $this->faceMapper->findUnassignedGroupableFaces(
+			$this->user->getUID(), self::MODEL_ID, $minSize, $minConfidence, 1000));
+
+		$this->runClustering();
+		$this->assertNull($this->row($failed->getId())['cluster']);
+
+		// Named, it is in the group of its person, and no sample of it.
+		$this->faceMapper->placeFace($failed->getId(), $this->clusterOf('Anna'), true);
+		list($samples) = $this->faceMapper->findClusterSamples($this->user->getUID(), self::MODEL_ID, $minSize, $minConfidence, 10);
+		$this->assertArrayNotHasKey($failed->getId(), $samples);
+	}
+
+	/**
 	 * A face that was measured and is too small, or too uncertain, is still
 	 * put in a cluster of its own: there it is on the photo, unnamed, and can
 	 * be named by hand.

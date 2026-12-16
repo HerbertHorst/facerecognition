@@ -75,6 +75,20 @@ class Face extends Entity implements JsonSerializable {
 	public const MANUAL_STATE_CONFIRMED = 'confirmed';
 
 	/**
+	 * The search could not run, for a reason that says nothing about the
+	 * marking: the model, the storage or the database failed. It is not tried
+	 * again on every run, and waits until the user asks for it.
+	 */
+	public const MANUAL_STATE_FAILED = 'failed';
+
+	/** The states of a marking that has no descriptor to compare */
+	public const MANUAL_STATES_WITHOUT_DESCRIPTOR = [
+		self::MANUAL_STATE_PENDING,
+		self::MANUAL_STATE_NO_FACE,
+		self::MANUAL_STATE_FAILED,
+	];
+
+	/**
 	 * Image from this face originated from.
 	 *
 	 * @var int

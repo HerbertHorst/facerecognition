@@ -43,9 +43,6 @@ use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
-use OCA\FaceRecognition\Db\ManualRegionMapper;
-
-use OCA\FaceRecognition\Helper\ManualFaceDetector;
 
 use Psr\Log\LoggerInterface;
 
@@ -69,9 +66,6 @@ class PostWriteListener implements IEventListener {
 	/** @var ClusterMapper */
 	private $clusterMapper;
 
-	/** @var ManualRegionMapper */
-	private $regionMapper;
-
 	/** @var SettingsService */
 	private $settingsService;
 
@@ -84,7 +78,6 @@ class PostWriteListener implements IEventListener {
 	                            FaceMapper            $faceMapper,
 	                            ImageMapper           $imageMapper,
 	                            ClusterMapper         $clusterMapper,
-	                            ManualRegionMapper    $regionMapper,
 	                            SettingsService       $settingsService,
 	                            FileService           $fileService)
 	{
@@ -94,7 +87,6 @@ class PostWriteListener implements IEventListener {
 		$this->faceMapper            = $faceMapper;
 		$this->imageMapper           = $imageMapper;
 		$this->clusterMapper         = $clusterMapper;
-		$this->regionMapper          = $regionMapper;
 		$this->settingsService       = $settingsService;
 		$this->fileService           = $fileService;
 	}
@@ -187,41 +179,24 @@ class PostWriteListener implements IEventListener {
 			$this->imageMapper->insert($image);
 		} else {
 			$this->imageMapper->resetImage($image);
-			// The faces of the previous version of the image are dropped, and
-			// the ones of the new version are clustered on the next run. The
-			// clusters they belonged to are left alone: nothing rebuilds them.
-
-			// Fetch all faces to be deleted before deleting them, and then delete them
-			$facesToRemove = $this->faceMapper->findByImage($imageId);
-			$this->faceMapper->removeFromImage($imageId);
+			// The faces the analysis found on the previous version of the image
+			// are dropped, and the ones of the new version are clustered on the
+			// next run. The clusters they belonged to are left alone: nothing
+			// rebuilds them.
+			//
+			// What the user put there by hand stays, and so do the regions
+			// that were searched: writing the date or the place of a photo
+			// into its metadata is a new version too, and the analysis cannot
+			// bring a marking back. It takes over the ones it finds by itself
+			// on the new version, as it does on any analysis.
+			$facesRemoved = $this->faceMapper->removeAnalysisFacesFromImage($imageId);
 
 			// If any person is now without faces, remove those (empty) persons
-			foreach ($facesToRemove as $faceToRemove) {
-				if ($faceToRemove->getCluster() !== null) {
-					$this->clusterMapper->removeIfEmpty($faceToRemove->getCluster());
+			foreach ($facesRemoved as $faceRemoved) {
+				if ($faceRemoved->getCluster() !== null) {
+					$this->clusterMapper->removeIfEmpty($faceRemoved->getCluster());
 				}
 			}
-
-			$this->removeRegions($imageId, $node->getName());
-		}
-	}
-
-	/**
-	 * The regions of the previous version go with its faces: what their search
-	 * found is gone, and the dialog would still show it. Saving the file must
-	 * not fail over this, so a failure is only logged, and before the
-	 * migration there is nothing to remove.
-	 */
-	private function removeRegions(int $imageId, string $name): void {
-		try {
-			if ($this->regionMapper->isAvailable()) {
-				$this->regionMapper->removeFromImage($imageId);
-			}
-		} catch (\Throwable $e) {
-			$this->logger->warning(ManualFaceDetector::LOG_PREFIX . 'The regions of the previous version of ' . $name . ' could not be removed: ' . $e->getMessage(), [
-				'app' => 'facerecognition',
-				'exception' => $e,
-			]);
 		}
 	}
 

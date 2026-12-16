@@ -22,6 +22,10 @@ namespace OCA\FaceRecognition\Tests\Integration;
 
 use OCA\FaceRecognition\AppInfo\Application;
 use OCA\FaceRecognition\BackgroundJob\BackgroundService;
+use OCA\FaceRecognition\BackgroundJob\Tasks\CreateClustersTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\ImageProcessingTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\ManualFaceDescriptorTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\ManualRegionTask;
 
 use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\ImageMapper;
@@ -36,6 +40,37 @@ use OCA\FaceRecognition\Db\ManualRegionMapper;
  * @group DB
  */
 class ManualFaceBackgroundServiceTest extends ManualFaceIntegrationTestCase {
+
+	/**
+	 * What the user marked is searched before the analysis in every mode that
+	 * analyzes: the analysis of a big library takes the whole time of each
+	 * run, and the markings would never have their turn behind it. The
+	 * clustering comes after the search, so that what it found is placed in
+	 * the same run.
+	 *
+	 * @dataProvider analyzingModesProvider
+	 */
+	public function testTheMarkingsAreSearchedBeforeTheAnalysis(string $mode) {
+		$service = new BackgroundService(new Application(), $this->context);
+		$buildTaskList = new \ReflectionMethod($service, 'buildTaskList');
+		$buildTaskList->setAccessible(true);
+		$tasks = $buildTaskList->invoke($service, $mode);
+
+		$at = function (string $class) use ($tasks): int {
+			$position = array_search($class, $tasks, true);
+			$this->assertNotFalse($position, $class . ' is one of the tasks');
+			return $position;
+		};
+
+		$this->assertLessThan($at(ImageProcessingTask::class), $at(ManualFaceDescriptorTask::class));
+		$this->assertLessThan($at(ImageProcessingTask::class), $at(ManualRegionTask::class));
+		$this->assertLessThan($at(CreateClustersTask::class), $at(ManualFaceDescriptorTask::class));
+		$this->assertLessThan($at(CreateClustersTask::class), $at(ManualRegionTask::class));
+	}
+
+	public static function analyzingModesProvider(): array {
+		return ['default' => ['default-mode'], 'deferred' => ['defer-mode'], 'fast' => ['fast-mode']];
+	}
 
 	/**
 	 * A marking and a region of a file that is gone come first; a marking and
@@ -69,8 +104,9 @@ class ManualFaceBackgroundServiceTest extends ManualFaceIntegrationTestCase {
 		$service = new BackgroundService(new Application(), $this->context);
 		$service->execute(0, false, 'defer-mode', $this->user);
 
-		// The broken ones failed, and say so.
-		$this->assertEquals(Face::MANUAL_STATE_NO_FACE, $this->row($brokenMarking->getId())['manual_state']);
+		// The broken ones failed, and say so. A file that is not there says
+		// nothing about what the marking holds, so it is not one without a face.
+		$this->assertEquals(Face::MANUAL_STATE_FAILED, $this->row($brokenMarking->getId())['manual_state']);
 		$this->assertEquals(ManualRegion::STATE_FAILED, $this->stateOfRegion($missing->getId(), $brokenRegion->getId()));
 
 		// The good ones after them were searched: the marking turned out to be

@@ -26,6 +26,7 @@ namespace OCA\FaceRecognition\Controller;
 use OCP\IRequest;
 use OCP\Files\File;
 
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\JSONResponse;
@@ -318,6 +319,12 @@ class ClusterController extends Controller {
 	 */
 	public function setVisibility (int $id, bool $visible): DataResponse {
 		$resp = array();
+		// The cluster comes from the request, and it has to be one of this user.
+		try {
+			$this->clusterMapper->find($this->userId, $id);
+		} catch (DoesNotExistException $e) {
+			return new DataResponse($resp, Http::STATUS_NOT_FOUND);
+		}
 		$this->clusterMapper->setVisibility($id, $visible);
 		return new DataResponse($resp);
 	}

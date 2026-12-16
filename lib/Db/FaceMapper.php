@@ -257,7 +257,7 @@ class FaceMapper extends QBMapper {
 			// A manually added face has no descriptor until the model finds one
 			// in the marked region, and there is nothing to compare it with
 			// until then.
-			->andWhere($qb->expr()->neq('descriptor', $qb->createNamedParameter('[]'), IQueryBuilder::PARAM_JSON))
+			->andWhere($this->withDescriptor($qb, 'f'))
 			->setParameter('user', $userId)
 			->setParameter('model', $model)
 			->setParameter('min_size', $minSize)
@@ -282,7 +282,7 @@ class FaceMapper extends QBMapper {
 	 *
 	 * A marking that still waits for its descriptor is not one of them, even
 	 * though it has no descriptor and may be drawn smaller than the minimum
-	 * size. Taking it here would put it in a cluster of its own before the
+	 * size, and neither is one whose search failed and can be asked for again. Taking it here would put it in a cluster of its own before the
 	 * search ran, and once in a cluster it is never unassigned again, so the
 	 * descriptor found afterwards would never be compared with anything. It
 	 * comes here once the search is done, if it still cannot be grouped then.
@@ -304,7 +304,7 @@ class FaceMapper extends QBMapper {
 				$qb->expr()->eq('is_groupable', $qb->createParameter('is_groupable'))
 			));
 		if ($this->hasManualStateColumn()) {
-			$qb->andWhere($this->notPendingMarking($qb, 'f'));
+			$qb->andWhere($this->notWaitingMarking($qb, 'f'));
 		}
 		$qb->setParameter('user', $userId)
 			->setParameter('model', $model)
@@ -358,7 +358,7 @@ class FaceMapper extends QBMapper {
 			// A manually added face has no descriptor until the model finds one
 			// in the marked region, and there is nothing to compare it with
 			// until then.
-			->andWhere($qb->expr()->neq('descriptor', $qb->createNamedParameter('[]'), IQueryBuilder::PARAM_JSON))
+			->andWhere($this->withDescriptor($qb, 'f'))
 			->setParameter('user', $userId)
 			->setParameter('model', $model)
 			->setParameter('min_size', $minSize)
@@ -525,6 +525,16 @@ class FaceMapper extends QBMapper {
 		$qb->select('x', 'y', 'width', 'height', 'confidence', 'landmarks', 'descriptor')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('image', $qb->createNamedParameter($fromImageId)));
+		if ($this->hasManualStateColumn()) {
+			// Only what the analysis found there. What the other user marked
+			// by hand is theirs: it is no result of the analysis, a marking
+			// that waits has no descriptor at all, and none of it is anything
+			// this user asked for.
+			$qb->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('manual_state'),
+				$qb->expr()->eq('manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_CONFIRMED))
+			));
+		}
 
 		$result = $qb->executeQuery();
 		$rows = $result->fetchAll();
@@ -563,6 +573,40 @@ class FaceMapper extends QBMapper {
 		$qb->delete($this->getTableName())
 			->where($qb->expr()->eq('image', $qb->createNamedParameter($imageId)))
 			->executeStatement();
+	}
+
+	/**
+	 * Removes the faces of an image that the analysis found, and keeps the
+	 * ones the user put there: the markings, the faces found in a region the
+	 * user had searched, and the faces the user moved to another person. The
+	 * analysis finds its own faces again, and nothing brings those back.
+	 *
+	 * @return Face[] the faces that were removed
+	 */
+	public function removeAnalysisFacesFromImage(int $imageId): array {
+		if (!$this->hasManualStateColumn()) {
+			// Before the migration there is nothing put there by hand to keep.
+			$removed = $this->findByImage($imageId);
+			$this->removeFromImage($imageId);
+			return $removed;
+		}
+
+		$kept = [];
+		foreach ($this->findManualFacesOfImage($imageId) as $face) {
+			$kept[(int) $face->getId()] = true;
+		}
+
+		$removed = [];
+		foreach ($this->findByImage($imageId) as $face) {
+			if (!isset($kept[(int) $face->getId()])) {
+				$removed[] = $face;
+			}
+		}
+		$this->deleteFaces(array_map(function (Face $face): int {
+			return (int) $face->getId();
+		}, $removed));
+
+		return $removed;
 	}
 
 	/**
@@ -712,19 +756,46 @@ class FaceMapper extends QBMapper {
 	 * @return Face[]
 	 */
 	public function findComparableFacesOfImage(int $imageId): array {
-		$columns = ['id', 'image', 'cluster', 'x', 'y', 'width', 'height', 'is_groupable', 'is_manual'];
+		$columns = ['f.id', 'f.image', 'f.cluster', 'f.x', 'f.y', 'f.width', 'f.height', 'f.is_groupable', 'f.is_manual'];
 		if ($this->hasManualStateColumn()) {
-			$columns[] = 'manual_state';
+			$columns[] = 'f.manual_state';
 		}
 
 		$qb = $this->db->getQueryBuilder();
 		$qb->select(...$columns)
-			->from($this->getTableName())
-			->where($qb->expr()->eq('image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->neq('descriptor', $qb->createNamedParameter('[]'), IQueryBuilder::PARAM_JSON))
-			->orderBy('id', 'ASC');
+			->from($this->getTableName(), 'f')
+			->where($qb->expr()->eq('f.image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
+			->andWhere($this->withDescriptor($qb, 'f'))
+			->orderBy('f.id', 'ASC');
 
 		return $this->findEntities($qb);
+	}
+
+	/**
+	 * A face that has a descriptor: every face but the markings whose search
+	 * did not run yet, found nothing, or failed.
+	 *
+	 * It is told by the state of the marking and not by the descriptor itself.
+	 * The column is JSON, and comparing it with a string means something else
+	 * on every database: on MySQL a string never equals an array, so every
+	 * face would pass. The state is also what the rest of the app goes by, and
+	 * a marking that is searched again still carries the descriptor of its
+	 * last search while it waits.
+	 *
+	 * @return \OCP\DB\QueryBuilder\ICompositeExpression|string
+	 */
+	private function withDescriptor(IQueryBuilder $qb, string $alias) {
+		if (!$this->hasManualStateColumn()) {
+			// Before the migration there is no state, and the descriptor is
+			// all there is to go by.
+			return $qb->expr()->neq($alias . '.descriptor', $qb->createNamedParameter('[]'), IQueryBuilder::PARAM_JSON);
+		}
+
+		return $qb->expr()->orX(
+			$qb->expr()->isNull($alias . '.manual_state'),
+			$qb->expr()->notIn($alias . '.manual_state', $qb->createNamedParameter(
+				Face::MANUAL_STATES_WITHOUT_DESCRIPTOR, IQueryBuilder::PARAM_STR_ARRAY))
+		);
 	}
 
 	/**
@@ -927,18 +998,21 @@ class FaceMapper extends QBMapper {
 	}
 
 	/**
-	 * The negation of pendingMarking(), written out so that a null in either
-	 * column, which is what every face that is not a marking has, counts as
-	 * not pending instead of dropping the face from the result.
+	 * A face that is not a marking still waiting to be searched: for the
+	 * search to run, or, after it failed, for the user to ask for it again.
+	 * Written out so that a null in either column, which is what every face
+	 * that is not a marking has, counts as not waiting instead of dropping the
+	 * face from the result.
 	 *
 	 * @return \OCP\DB\QueryBuilder\ICompositeExpression
 	 */
-	private function notPendingMarking(IQueryBuilder $qb, string $alias) {
+	private function notWaitingMarking(IQueryBuilder $qb, string $alias) {
 		return $qb->expr()->orX(
 			$qb->expr()->isNull($alias . '.is_manual'),
 			$qb->expr()->eq($alias . '.is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
 			$qb->expr()->isNull($alias . '.manual_state'),
-			$qb->expr()->neq($alias . '.manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_PENDING))
+			$qb->expr()->notIn($alias . '.manual_state', $qb->createNamedParameter(
+				[Face::MANUAL_STATE_PENDING, Face::MANUAL_STATE_FAILED], IQueryBuilder::PARAM_STR_ARRAY))
 		);
 	}
 
@@ -984,6 +1058,65 @@ class FaceMapper extends QBMapper {
 			->set('is_groupable', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
 			->set('manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_NO_FACE))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId)))
+			->executeStatement();
+	}
+
+	/**
+	 * Records that the search of a marking could not run, for a reason that is
+	 * not about the marking. It keeps everything it has, and is not taken
+	 * again until requeueMarking() puts it back.
+	 */
+	public function markManualFaceFailed(int $faceId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_FAILED))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * Puts a marking back to wait for its search, after it failed or found no
+	 * face. Only a marking in one of those states: one that is waiting already,
+	 * or has its face, is left as it is.
+	 *
+	 * @param bool|null $groupable whether the clustering may group it once it
+	 * has a descriptor, or null to leave that as it is
+	 *
+	 * @return bool whether the marking was put back
+	 */
+	public function requeueMarking(int $faceId, ?bool $groupable = null): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_PENDING));
+		if (!is_null($groupable)) {
+			$qb->set('is_groupable', $qb->createNamedParameter($groupable, IQueryBuilder::PARAM_BOOL));
+		}
+		$changed = $qb->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->in('manual_state', $qb->createNamedParameter(
+				[Face::MANUAL_STATE_FAILED, Face::MANUAL_STATE_NO_FACE], IQueryBuilder::PARAM_STR_ARRAY)))
+			->executeStatement();
+		return $changed > 0;
+	}
+
+	/**
+	 * Carries what says a face was put there by hand over to another face,
+	 * which is what moving the faces to another model needs: the new face is
+	 * computed and inserted like one of the analysis.
+	 */
+	public function keepManual(int $faceId, ?string $manualState, ?bool $boxAdjusted): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL));
+		if ($this->hasManualStateColumn()) {
+			$qb->set('manual_state', is_null($manualState)
+				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+				: $qb->createNamedParameter($manualState));
+			$qb->set('box_adjusted', is_null($boxAdjusted)
+				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+				: $qb->createNamedParameter($boxAdjusted, IQueryBuilder::PARAM_BOOL));
+		}
+		$qb->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
 	}
 

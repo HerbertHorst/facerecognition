@@ -701,6 +701,47 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $this->controller->deleteFaces([100])->getStatus());
 		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $this->controller->ignoreFaces([100])->getStatus());
 		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $this->controller->unignoreFaces([100])->getStatus());
+		$this->assertEquals(Http::STATUS_PRECONDITION_FAILED, $this->controller->searchFacesAgain([100])->getStatus());
+	}
+
+	// --- searchFacesAgain -------------------------------------------------
+
+	/**
+	 * The search of markings is asked for again, and the answer says which of
+	 * them wait for it now: the others were not waiting for anybody.
+	 */
+	public function testTheSearchOfMarkingsIsAskedForAgain() {
+		$this->enableUser();
+		$this->migrated();
+		$this->facesInStates(Face::MANUAL_STATE_FAILED, Face::MANUAL_STATE_FOUND);
+		$this->manualFaceService->expects($this->once())->method('searchAgain')
+			->with(self::USER, $this->callback(function (array $faces): bool {
+				return array_map(function (Face $face) { return $face->getId(); }, $faces) === [100, 101];
+			}))
+			->willReturn([100]);
+
+		$resp = $this->controller->searchFacesAgain([100, 101]);
+
+		$this->assertEquals(Http::STATUS_OK, $resp->getStatus());
+		$this->assertEquals(['faceIds' => [100]], $resp->getData());
+	}
+
+	public function testTheSearchOfAMarkingOfAnotherUserIsNotAskedFor() {
+		$this->enableUser();
+		$this->migrated();
+		$this->facesInStates(null, null);
+		$this->manualFaceService->expects($this->never())->method('searchAgain');
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $this->controller->searchFacesAgain([102])->getStatus());
+	}
+
+	public function testTheSearchIsNotAskedForBeforeTheMigration() {
+		$this->enableUser();
+		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
+		$this->facesInStates(null, null);
+		$this->manualFaceService->expects($this->never())->method('searchAgain');
+
+		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $this->controller->searchFacesAgain([100])->getStatus());
 	}
 
 	// --- deleteRegions ---------------------------------------------------
@@ -1018,6 +1059,30 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertNull($faces[0]['clusterSize']);
 		$this->assertEquals('Alice', $faces[0]['personName']);
 		$this->assertEquals('participating', $faces[0]['clustering']);
+	}
+
+	/**
+	 * A marking whose search could not run says so, apart from one without a
+	 * face: the user can ask for its search again, or delete it.
+	 */
+	public function testAMarkingWhoseSearchFailedSaysSo() {
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->faceMapper->method('findFromFile')->willReturn([
+			$this->makeFace(1, 7, 100, 0.0, true, true, Face::MANUAL_STATE_FAILED),
+		]);
+		$this->faceMapper->method('countFacesInClusters')->willReturn([7 => 1]);
+		$this->clusterMapper->method('findPersonNames')->willReturn([7 => 'Alice']);
+		$this->clusterMapper->method('findHiddenIds')->willReturn([]);
+
+		$face = $this->controller->getFacesForFile(42)->getData()['faces'][0];
+
+		$this->assertEquals('failed', $face['manualState']);
+		$this->assertEquals('manual', $face['origin']);
+		$this->assertEquals('excluded', $face['clustering']);
+		$this->assertEquals('search_failed', $face['excludedReason']);
+		$this->assertEquals('Alice', $face['personName']);
 	}
 
 	/**

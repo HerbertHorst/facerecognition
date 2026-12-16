@@ -20,12 +20,18 @@
  */
 namespace OCA\FaceRecognition\Tests\Integration;
 
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\Files\Events\Node\NodeWrittenEvent;
+
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Db\ManualRegionMapper;
+use OCA\FaceRecognition\Listener\PostWriteListener;
 use OCA\FaceRecognition\Model\ModelManager;
+use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 /**
@@ -121,6 +127,46 @@ class ManualFacePreservationTest extends ManualFaceIntegrationTestCase {
 		$this->assertEquals([10, 10, 100, 100], [$row['x'], $row['y'], $row['width'], $row['height']]);
 		$this->assertEquals('Anna', $this->nameOfCluster($clusterId));
 		$this->assertEquals(1, $this->container->query(ClusterMapper::class)->countClusterFaces($clusterId));
+	}
+
+	/**
+	 * A new version of a photo, which writing a date or a place into its
+	 * metadata is as well, drops what the analysis found and queues the photo
+	 * again. What the user put there by hand stays: the marking with its
+	 * name, the face a region search found, and the region itself.
+	 */
+	public function testANewVersionOfThePhotoKeepsWhatTheUserPutThere(): void {
+		$faceMapper = $this->container->query(FaceMapper::class);
+		$imageMapper = $this->container->query(ImageMapper::class);
+		$regionMapper = $this->container->query(ManualRegionMapper::class);
+
+		$image = $this->upload('lenna.jpg', $this->lenna());
+		$this->analyze(false);
+		$found = $this->faceIdsOf($image->getId());
+		$this->assertCount(1, $found, 'The analysis finds the face of lenna');
+		$this->runClustering();
+		$groupOfTheAnalysis = $this->row($found[0])['cluster'];
+		$this->assertNotNull($groupOfTheAnalysis);
+
+		$anna = $this->clusterOf('Anna');
+		$marking = $this->insertMarking($image->getId(), 2, 2, 30, 30, $anna);
+		$rescan = $this->insertRescanFace($image->getId(), ['x' => 120, 'y' => 2, 'width' => 30, 'height' => 30]);
+		$region = $regionMapper->enqueue($image->getId(), 100, 0, 58, 58);
+		$regionMapper->markDone($region->getId(), 1, 0, 0);
+
+		$node = $this->container->query(FileService::class)->getFileById($image->getFile(), $this->user->getUID());
+		$this->container->query(PostWriteListener::class)->handle(new NodeWrittenEvent($node));
+
+		$this->assertEquals([$marking->getId(), $rescan->getId()], $this->faceIdsOf($image->getId()),
+			'Only the face of the analysis is gone');
+		$this->assertEquals('Anna', $this->nameOfCluster($this->row($marking->getId())['cluster']));
+		$this->assertCount(1, $regionMapper->findByImage($image->getId()), 'The region and its result stay');
+		$this->assertFalse($imageMapper->find($this->user->getUID(), $image->getId())->getIsProcessed(),
+			'The photo is analyzed again');
+
+		// The group the dropped face was alone in went with it.
+		$this->expectException(DoesNotExistException::class);
+		$this->container->query(ClusterMapper::class)->find($this->user->getUID(), $groupOfTheAnalysis);
 	}
 
 	/**

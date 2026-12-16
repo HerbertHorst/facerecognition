@@ -30,6 +30,7 @@ use OCA\FaceRecognition\Helper\ManualFaceDetector;
 use OCA\FaceRecognition\Model\ModelManager;
 
 use OCA\FaceRecognition\Service\FileService;
+use OCA\FaceRecognition\Service\ManualFaceService;
 
 /**
  * Integration coverage for ManualFaceDescriptorTask: a manual face should get a
@@ -102,8 +103,9 @@ class ManualFaceDescriptorTaskTest extends ManualFaceIntegrationTestCase {
 	}
 
 	/**
-	 * A marking whose file is gone is recorded as having no face, and it is
-	 * not searched again on the next run.
+	 * A marking whose file is not there is recorded as failed, and not as
+	 * having no face: nobody looked at what it holds. It is not searched again
+	 * on the next run, only when the user asks for it.
 	 */
 	public function testAMarkingThatFailsIsNotSearchedAgain() {
 		$image = $this->imageOfAMissingFile();
@@ -112,13 +114,80 @@ class ManualFaceDescriptorTaskTest extends ManualFaceIntegrationTestCase {
 
 		$this->runDescriptorTask();
 
-		$this->assertEquals(Face::MANUAL_STATE_NO_FACE, $this->row($face->getId())['manual_state']);
+		$row = $this->row($face->getId());
+		$this->assertEquals(Face::MANUAL_STATE_FAILED, $row['manual_state']);
+		$this->assertTrue($row['is_groupable'], 'It is grouped once a later search finds its face');
 		$this->assertCount(0, $this->pendingMarkings());
 
 		// The next run leaves it alone.
 		$this->runDescriptorTask();
-		$this->assertEquals(Face::MANUAL_STATE_NO_FACE, $this->row($face->getId())['manual_state']);
+		$this->assertEquals(Face::MANUAL_STATE_FAILED, $this->row($face->getId())['manual_state']);
 		$this->assertCount(0, $this->pendingMarkings());
+	}
+
+	/**
+	 * The user asks for the search of a marking again, after it failed or
+	 * found no face, and the next run searches it. A marking that has its
+	 * face is not asked for again.
+	 */
+	public function testTheSearchOfAMarkingIsAskedForAgain() {
+		$service = $this->container->query(ManualFaceService::class);
+		$faceMapper = $this->container->query(FaceMapper::class);
+
+		$image = $this->upload('lenna.jpg', $this->lenna());
+		$failed = $this->insertMarking($image->getId(), 10, 10, 138, 138);
+		$faceMapper->markManualFaceFailed($failed->getId());
+		$this->assertCount(0, $this->pendingMarkings());
+
+		$black = $this->upload('black.jpg', $this->black());
+		$empty = $this->insertMarking($black->getId(), 10, 10, 100, 100);
+		$this->runDescriptorTask();
+		$this->assertEquals(Face::MANUAL_STATE_NO_FACE, $this->row($empty->getId())['manual_state']);
+		$this->assertFalse($this->row($empty->getId())['is_groupable']);
+
+		$waiting = $service->searchAgain($this->user->getUID(), [$faceMapper->find($failed->getId()), $faceMapper->find($empty->getId())]);
+		$this->assertEquals([$failed->getId(), $empty->getId()], $waiting);
+		$this->assertEquals(Face::MANUAL_STATE_PENDING, $this->row($empty->getId())['manual_state']);
+		$this->assertTrue($this->row($empty->getId())['is_groupable'], 'What a new search finds may be grouped');
+		$this->assertCount(2, $this->pendingMarkings());
+
+		$this->runDescriptorTask();
+
+		$found = $this->row($failed->getId());
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $found['manual_state']);
+		$this->assertNotEmpty($found['descriptor']);
+		$this->assertEquals(Face::MANUAL_STATE_NO_FACE, $this->row($empty->getId())['manual_state']);
+
+		// One that has its face is not put back.
+		$this->assertEquals([], $service->searchAgain($this->user->getUID(), [$faceMapper->find($failed->getId())]));
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $this->row($failed->getId())['manual_state']);
+	}
+
+	/**
+	 * A marking that is searched a second time is itself one of the faces of
+	 * the photo that have a descriptor, in the place where the search will
+	 * find its face again. It is not merged into itself, which would delete
+	 * it: this is what the migration that searches the old markings again
+	 * runs into for every one of them.
+	 */
+	public function testAMarkingSearchedAgainIsNotMergedIntoItself() {
+		$image = $this->upload('lenna.jpg', $this->lenna());
+		$clusterId = $this->clusterOf('Anna');
+		$marking = $this->insertMarking($image->getId(), 10, 10, 138, 138, $clusterId);
+
+		$this->runDescriptorTask();
+		$first = $this->row($marking->getId());
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $first['manual_state']);
+
+		// Searched again, with the box and the descriptor of the first search.
+		$this->setColumns($marking->getId(), ['manual_state' => Face::MANUAL_STATE_PENDING]);
+		$this->runDescriptorTask();
+
+		$second = $this->row($marking->getId());
+		$this->assertNotNull($second, 'The marking is still there');
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $second['manual_state']);
+		$this->assertEquals('Anna', $this->nameOfCluster($second['cluster']));
+		$this->assertEquals([$marking->getId()], $this->faceIdsOf($image->getId()));
 	}
 
 	private function pendingMarkings(): array {

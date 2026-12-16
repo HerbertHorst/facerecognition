@@ -206,12 +206,67 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 		});
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 
-		$this->faceMapper->expects($this->once())->method('markManualFaceNotGroupable')->with(7);
+		// A file that is not there now may be on a storage that is away: the
+		// marking failed, and is not taken for one without a face.
+		$this->faceMapper->expects($this->once())->method('markManualFaceFailed')->with(7);
+		$this->faceMapper->expects($this->never())->method('markManualFaceNotGroupable');
 		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor')
 			->with(8, $this->anything(), 40, 40, 50, 50, 1.0, false);
 
 		$this->assertTrue($this->runTask($this->task()));
 		$this->assertWarned('[manual faces] Manual face 7 on file 404');
+	}
+
+	/**
+	 * A region that is not on the photo is about the marking itself, and
+	 * searching it again changes nothing: it is recorded as having no face.
+	 */
+	public function testARegionThatIsNotOnThePhotoIsRecordedAsNoFace() {
+		$off = self::pending(7);
+		$off['x'] = 5000;
+		$this->migratedWith([$off]);
+		$this->everyFileExists();
+
+		$this->faceMapper->expects($this->once())->method('markManualFaceNotGroupable')->with(7);
+		$this->faceMapper->expects($this->never())->method('markManualFaceFailed');
+		$this->model->expects($this->never())->method('detectFaces');
+
+		$this->assertTrue($this->runTask($this->task()));
+	}
+
+	/**
+	 * A search that fails again and again says something about the server and
+	 * nothing about the markings: after three in a row the rest stays as it
+	 * is, for the next run.
+	 */
+	public function testAfterThreeFailuresInARowTheRestIsLeftForTheNextRun() {
+		$this->migratedWith([self::pending(1, 404), self::pending(2, 404), self::pending(3, 404), self::pending(4, 404), self::pending(5, 404)]);
+		$this->fileService->method('getFileById')->willReturn(null);
+
+		$failed = [];
+		$this->faceMapper->method('markManualFaceFailed')->willReturnCallback(function (int $faceId) use (&$failed) {
+			$failed[] = $faceId;
+		});
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertEquals([1, 2, 3], $failed);
+		$this->assertWarned('[manual faces] The search failed for 3 markings in a row');
+	}
+
+	/**
+	 * A search that ran in between starts the count again.
+	 */
+	public function testASearchThatRanStartsTheCountOfFailuresAgain() {
+		$this->migratedWith([self::pending(1, 404), self::pending(2, 404), self::pending(3, 500), self::pending(4, 404), self::pending(5, 404)]);
+		$this->fileService->method('getFileById')->willReturnCallback(function (int $fileId) {
+			return $fileId === 404 ? null : $this->createMock(File::class);
+		});
+		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
+
+		$this->faceMapper->expects($this->exactly(4))->method('markManualFaceFailed');
+		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor');
+
+		$this->assertTrue($this->runTask($this->task()));
 	}
 
 	/**
@@ -232,7 +287,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 				}
 				$stored[] = $faceId;
 			});
-		$this->faceMapper->expects($this->once())->method('markManualFaceNotGroupable')->with(7);
+		$this->faceMapper->expects($this->once())->method('markManualFaceFailed')->with(7);
 
 		$this->assertTrue($this->runTask($this->task()));
 		$this->assertEquals([8], $stored);
@@ -260,7 +315,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 			return $fileId === 404 ? null : $this->createMock(File::class);
 		});
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
-		$this->faceMapper->method('markManualFaceNotGroupable')->willThrowException(new \RuntimeException('read only'));
+		$this->faceMapper->method('markManualFaceFailed')->willThrowException(new \RuntimeException('read only'));
 
 		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor')->with(8);
 
@@ -310,6 +365,24 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 
 		$this->assertTrue($this->runTask($this->task()));
 		$this->assertLogged('[manual faces] Manual face 7: the face it marks is face 99');
+	}
+
+	/**
+	 * A marking that is searched again is itself among the faces of the
+	 * photo, where its last search put it. It is not the face it could be
+	 * merged into: merging it into itself would delete it.
+	 */
+	public function testAMarkingSearchedAgainIsNotMergedIntoItself() {
+		$this->migratedWith([self::pending(7, 500, 3)]);
+		$this->everyFileExists();
+		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
+		$this->faceMapper->method('findComparableFacesOfImage')->with(10)->willReturn([self::faceOnThePhoto(7, 40, 40, 50, 50)]);
+
+		$this->manualFaces->expects($this->never())->method('mergeMarking');
+		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor')
+			->with(7, $this->anything(), 40, 40, 50, 50, 1.0, false);
+
+		$this->runTask($this->task());
 	}
 
 	/**

@@ -185,13 +185,48 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		$this->regionMapper->method('markDone')->willReturnCallback(function (int $regionId) use (&$done) {
 			$done[] = $regionId;
 		});
+		// The user is not told what is inside the server, the log is.
 		$this->regionMapper->expects($this->once())->method('markFailed')
-			->with(2, $this->stringContains('404'));
+			->with(2, ManualRegionTask::INTERNAL_FAILURE);
 
 		$this->assertTrue($this->runTask($this->task()));
 
 		$this->assertEquals([1, 3], $done);
 		$this->assertWarned('[manual faces] Region 2 on file 404');
+		$this->assertWarned('the file 404 is not available');
+	}
+
+	/**
+	 * What is wrong with the region itself is said to the user as it is.
+	 */
+	public function testARegionThatIsNotOnThePhotoSaysSo() {
+		$off = self::pending(1);
+		$off['x'] = 5000;
+		$this->migratedWith([$off]);
+		$this->everyFileExists();
+
+		$this->regionMapper->expects($this->once())->method('markFailed')
+			->with(1, $this->stringContains('not on the photo'));
+
+		$this->assertTrue($this->runTask($this->task()));
+	}
+
+	/**
+	 * After three searches in a row that could not run, the rest waits for
+	 * the next run: the cause is not the regions.
+	 */
+	public function testAfterThreeFailuresInARowTheRestIsLeftForTheNextRun() {
+		$this->migratedWith([self::pending(1, 404), self::pending(2, 404), self::pending(3, 404), self::pending(4, 404)]);
+		$this->fileService->method('getFileById')->willReturn(null);
+
+		$failed = [];
+		$this->regionMapper->method('markFailed')->willReturnCallback(function (int $regionId) use (&$failed) {
+			$failed[] = $regionId;
+		});
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertEquals([1, 2, 3], $failed);
+		$this->assertWarned('[manual faces] The search failed for 3 regions in a row');
 	}
 
 	/**
@@ -209,7 +244,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		});
 		$this->modelFinds([self::rawFace(10, 10, 60, 60, 1.05)], [self::rawFace(10, 10, 60, 60, 1.05)]);
 
-		$this->regionMapper->expects($this->once())->method('markFailed')->with(1, 'broken');
+		$this->regionMapper->expects($this->once())->method('markFailed')->with(1, ManualRegionTask::INTERNAL_FAILURE);
 		$this->regionMapper->expects($this->once())->method('markDone')->with(2, 1, 0, 0);
 
 		$this->assertTrue($this->runTask($this->task()));

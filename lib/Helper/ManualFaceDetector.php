@@ -93,7 +93,8 @@ class ManualFaceDetector {
 	 *
 	 * @return array<int, array{x: int, y: int, width: int, height: int, confidence: float, landmarks: array, descriptor: array}>
 	 *
-	 * @throws \RuntimeException if the photo cannot be read, or the region is not on it
+	 * @throws UnusableRegionException if the photo cannot be read, or the region is not on it
+	 * @throws \RuntimeException if the search could not run for any other reason
 	 */
 	public function detect(IModel $model, string $userId, int $fileId, array $rect, int $marginX, int $marginY, ?int $faceSide = null): array {
 		// FileService keeps the user of the last setupFS() and prefers it to
@@ -275,7 +276,8 @@ class ManualFaceDetector {
 	 *
 	 * @return array{path: string, offsetX: int, offsetY: int, width: int, height: int}
 	 *
-	 * @throws \RuntimeException if the photo cannot be loaded, or the region is not on it
+	 * @throws UnusableRegionException if the photo cannot be loaded, or the region is not on it
+	 * @throws \RuntimeException if the region could not be cut out or saved
 	 */
 	private function cropRegion(string $localPath, string $mimeType, array $rect, int $marginX, int $marginY): array {
 		// The same loader the analysis uses, so that a face marked on a HEIC or
@@ -284,16 +286,16 @@ class ManualFaceDetector {
 		// a downscale would put the crop somewhere else.
 		$unreadable = self::unreadableReason($localPath);
 		if (!is_null($unreadable)) {
-			throw new \RuntimeException($unreadable);
+			throw new UnusableRegionException($unreadable);
 		}
 		$image = ImageUtil::loadFromPath($localPath, true, null);
 		if (is_null($image)) {
-			throw new \RuntimeException('the photo cannot be loaded, it may be damaged or of a format that cannot be read');
+			throw new UnusableRegionException('the photo cannot be loaded, it may be damaged or of a format that cannot be read');
 		}
 
 		$crop = self::cropRect($image->width(), $image->height(), $rect, $marginX, $marginY);
 		if (is_null($crop)) {
-			throw new \RuntimeException('the region is not on the photo');
+			throw new UnusableRegionException('the region is not on the photo');
 		}
 
 		if ($image->crop($crop['x'], $crop['y'], $crop['width'], $crop['height']) === false) {

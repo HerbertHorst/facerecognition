@@ -293,7 +293,9 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 
 		$failed = $this->region($image->getId(), $region->getId());
 		$this->assertEquals(ManualRegion::STATE_FAILED, $failed->getState());
-		$this->assertStringContainsString((string) $image->getFile(), $failed->getError());
+		// The user reads this, so it says nothing of what is inside the
+		// server: the reason is in the log.
+		$this->assertEquals(ManualRegionTask::INTERNAL_FAILURE, $failed->getError());
 		$this->assertEquals([], $this->pendingIds());
 
 		// The next run leaves it alone.

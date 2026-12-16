@@ -284,12 +284,19 @@ class ManualFaceService {
 	 * face stays out of the clustering, since there is nothing to compare.
 	 * A face that is not ignored is left as it is.
 	 *
+	 * A face that shares its hidden cluster with others was not ignored on its
+	 * own: the user hid the whole group. The clustering would put it right
+	 * back with the faces it looks like, so it leaves the group for a cluster
+	 * of its own instead, like a face the user detached, and is not grouped
+	 * again.
+	 *
 	 * @param Face[] $faces
 	 *
 	 * @return int[] the faces that are not ignored any more
 	 */
 	public function unignore(string $userId, array $faces): array {
 		$ignoredClusters = $this->clusterMapper->findHiddenIds($userId, $this->clustersOf($faces));
+		$sizes = $this->faceMapper->countFacesInClusters($ignoredClusters);
 
 		$unignored = [];
 		$this->db->beginTransaction();
@@ -298,7 +305,14 @@ class ManualFaceService {
 				if (is_null($face->getCluster()) || !in_array((int) $face->getCluster(), $ignoredClusters, true)) {
 					continue;
 				}
-				$this->faceMapper->placeFace($face->getId(), null, $face->getManualState() !== Face::MANUAL_STATE_NO_FACE);
+				$hidden = (int) $face->getCluster();
+				if (($sizes[$hidden] ?? 0) > 1) {
+					$own = $this->clusterMapper->create($userId, $this->clusterMapper->find($userId, $hidden)->getModel());
+					$this->faceMapper->placeFace($face->getId(), $own, false);
+					$sizes[$hidden]--;
+				} else {
+					$this->faceMapper->placeFace($face->getId(), null, $face->getManualState() !== Face::MANUAL_STATE_NO_FACE);
+				}
 				$unignored[] = (int) $face->getId();
 			}
 			$this->removeEmptyClusters($userId, $this->clustersOf($faces));
@@ -309,6 +323,32 @@ class ManualFaceService {
 		}
 
 		return $unignored;
+	}
+
+	/**
+	 * Puts markings back to wait for their search, after it failed or found
+	 * no face: the user asks for it again. A marking that waits already, or
+	 * has its face, is left as it is, and so is a face that is no marking.
+	 *
+	 * The clustering may group what the search finds, unless the user ignored
+	 * the marking: that one stays out of it whatever is found.
+	 *
+	 * @param Face[] $faces
+	 *
+	 * @return int[] the markings that wait for their search again
+	 */
+	public function searchAgain(string $userId, array $faces): array {
+		$ignoredClusters = $this->clusterMapper->findHiddenIds($userId, $this->clustersOf($faces));
+
+		$waiting = [];
+		foreach ($faces as $face) {
+			$ignored = !is_null($face->getCluster()) && in_array((int) $face->getCluster(), $ignoredClusters, true);
+			if ($this->faceMapper->requeueMarking((int) $face->getId(), $ignored ? null : true)) {
+				$waiting[] = (int) $face->getId();
+			}
+		}
+
+		return $waiting;
 	}
 
 	/**

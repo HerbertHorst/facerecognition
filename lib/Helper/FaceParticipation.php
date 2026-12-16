@@ -51,6 +51,9 @@ class FaceParticipation {
 	/** The search found no face in the region the user marked */
 	public const REASON_NO_FACE = 'no_face';
 
+	/** The search of the region the user marked could not run */
+	public const REASON_SEARCH_FAILED = 'search_failed';
+
 	/** The user took the face out of its group */
 	public const REASON_DETACHED = 'detached';
 
@@ -86,6 +89,9 @@ class FaceParticipation {
 		}
 		if ($manualState === Face::MANUAL_STATE_NO_FACE) {
 			return ['clustering' => self::EXCLUDED, 'excludedReason' => self::REASON_NO_FACE];
+		}
+		if ($manualState === Face::MANUAL_STATE_FAILED) {
+			return ['clustering' => self::EXCLUDED, 'excludedReason' => self::REASON_SEARCH_FAILED];
 		}
 		if ($isGroupable !== true) {
 			return ['clustering' => self::EXCLUDED, 'excludedReason' => self::REASON_DETACHED];
