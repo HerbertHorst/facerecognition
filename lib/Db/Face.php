@@ -81,6 +81,15 @@ class Face extends Entity implements JsonSerializable {
 	 */
 	public const MANUAL_STATE_FAILED = 'failed';
 
+	/**
+	 * The states of a marking that waits for its search: it is in no cluster
+	 * until the search ran, and that says nothing about the photo.
+	 */
+	public const MANUAL_STATES_WAITING = [
+		self::MANUAL_STATE_PENDING,
+		self::MANUAL_STATE_FAILED,
+	];
+
 	/** The states of a marking that has no descriptor to compare */
 	public const MANUAL_STATES_WITHOUT_DESCRIPTOR = [
 		self::MANUAL_STATE_PENDING,

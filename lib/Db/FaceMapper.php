@@ -844,7 +844,7 @@ class FaceMapper extends QBMapper {
 			$qb->expr()->eq($alias . '.is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
 			$qb->expr()->isNull($alias . '.manual_state'),
 			$qb->expr()->notIn($alias . '.manual_state', $qb->createNamedParameter(
-				[Face::MANUAL_STATE_PENDING, Face::MANUAL_STATE_FAILED], IQueryBuilder::PARAM_STR_ARRAY))
+				Face::MANUAL_STATES_WAITING, IQueryBuilder::PARAM_STR_ARRAY))
 		);
 	}
 
