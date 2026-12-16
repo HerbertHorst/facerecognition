@@ -30,7 +30,6 @@ use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 
 use OCA\FaceRecognition\Helper\FaceRect;
-use OCA\FaceRecognition\Helper\ManualFaceDetector;
 
 /**
  * What happens to single faces beyond naming them: a marking that turned out
@@ -79,16 +78,11 @@ class ManualFaceService {
 	 * @param Face[] $faces
 	 */
 	public static function sameFace(array $box, array $faces): ?Face {
-		$edges = ManualFaceDetector::edges($box);
+		$edges = FaceRect::edges($box);
 		$same = null;
 		$sameOverlap = 0.0;
 		foreach ($faces as $face) {
-			$overlap = FaceRect::overlapPercent($edges, ManualFaceDetector::edges([
-				'x' => (int) $face->getX(),
-				'y' => (int) $face->getY(),
-				'width' => (int) $face->getWidth(),
-				'height' => (int) $face->getHeight(),
-			]));
+			$overlap = FaceRect::overlapPercent($edges, FaceRect::edgesOf($face));
 			if ($overlap >= FaceRect::SAME_FACE_MIN_OVERLAP && $overlap > $sameOverlap) {
 				$same = $face;
 				$sameOverlap = $overlap;
@@ -142,82 +136,6 @@ class ManualFaceService {
 		}
 
 		return $takesName;
-	}
-
-	/**
-	 * Merges the markings of the user that turned out to be a face already
-	 * on the photo into that face, as mergeMarking() does when the search of
-	 * a marking finds it. This catches the markings that were searched before
-	 * the search merged them.
-	 *
-	 * A marking goes into a face of the analysis, or into an older marking of
-	 * the same face. A marking the user ignored is left alone.
-	 *
-	 * @return int how many markings were merged
-	 */
-	public function mergeFoundMarkings(string $userId, int $modelId): int {
-		$images = [];
-		foreach ($this->faceMapper->findFoundMarkings($userId, $modelId) as $row) {
-			$images[(int) $row['image']] = true;
-		}
-
-		$merged = 0;
-		foreach (array_keys($images) as $imageId) {
-			// A merge moves faces between clusters, so the faces of the photo
-			// are read again after each one; every merge removes a face, so
-			// this ends.
-			while ($this->mergeOneFoundMarking($userId, $imageId)) {
-				$merged++;
-			}
-		}
-
-		return $merged;
-	}
-
-	/**
-	 * Merges the newest marking of the photo that turned out to be a face
-	 * already there, if there is one.
-	 *
-	 * @return bool whether a marking was merged
-	 */
-	private function mergeOneFoundMarking(string $userId, int $imageId): bool {
-		$faces = $this->faceMapper->findComparableFacesOfImage($imageId);
-		$markings = array_filter($faces, function (Face $face): bool {
-			return $face->getManualState() === Face::MANUAL_STATE_FOUND;
-		});
-		// Newest first, so a marking goes into an older one of the same face.
-		usort($markings, function (Face $a, Face $b): int {
-			return (int) $b->getId() <=> (int) $a->getId();
-		});
-		$ignoredClusters = $this->clusterMapper->findHiddenIds($userId, $this->clustersOf($markings));
-
-		foreach ($markings as $marking) {
-			$markingId = (int) $marking->getId();
-			$markingCluster = $marking->getCluster();
-			if (!is_null($markingCluster) && in_array((int) $markingCluster, $ignoredClusters, true)) {
-				continue;
-			}
-
-			$candidates = array_filter($faces, function (Face $face) use ($markingId): bool {
-				$id = (int) $face->getId();
-				// A marking only goes into a face of the analysis, or into an
-				// older marking.
-				return $id !== $markingId
-					&& ($face->getManualState() !== Face::MANUAL_STATE_FOUND || $id < $markingId);
-			});
-			$same = self::sameFace([
-				'x' => (int) $marking->getX(),
-				'y' => (int) $marking->getY(),
-				'width' => (int) $marking->getWidth(),
-				'height' => (int) $marking->getHeight(),
-			], $candidates);
-			if (!is_null($same)) {
-				$this->mergeMarking($userId, $markingId, is_null($markingCluster) ? null : (int) $markingCluster, $same);
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	/**
@@ -284,12 +202,19 @@ class ManualFaceService {
 	 * face stays out of the clustering, since there is nothing to compare.
 	 * A face that is not ignored is left as it is.
 	 *
+	 * A face that shares its hidden cluster with others was not ignored on its
+	 * own: the user hid the whole group. The clustering would put it right
+	 * back with the faces it looks like, so it leaves the group for a cluster
+	 * of its own instead, like a face the user detached, and is not grouped
+	 * again.
+	 *
 	 * @param Face[] $faces
 	 *
 	 * @return int[] the faces that are not ignored any more
 	 */
 	public function unignore(string $userId, array $faces): array {
 		$ignoredClusters = $this->clusterMapper->findHiddenIds($userId, $this->clustersOf($faces));
+		$sizes = $this->faceMapper->countFacesInClusters($ignoredClusters);
 
 		$unignored = [];
 		$this->db->beginTransaction();
@@ -298,7 +223,14 @@ class ManualFaceService {
 				if (is_null($face->getCluster()) || !in_array((int) $face->getCluster(), $ignoredClusters, true)) {
 					continue;
 				}
-				$this->faceMapper->placeFace($face->getId(), null, $face->getManualState() !== Face::MANUAL_STATE_NO_FACE);
+				$hidden = (int) $face->getCluster();
+				if (($sizes[$hidden] ?? 0) > 1) {
+					$own = $this->clusterMapper->create($userId, $this->clusterMapper->find($userId, $hidden)->getModel());
+					$this->faceMapper->placeFace($face->getId(), $own, false);
+					$sizes[$hidden]--;
+				} else {
+					$this->faceMapper->placeFace($face->getId(), null, $face->getManualState() !== Face::MANUAL_STATE_NO_FACE);
+				}
 				$unignored[] = (int) $face->getId();
 			}
 			$this->removeEmptyClusters($userId, $this->clustersOf($faces));
@@ -309,6 +241,32 @@ class ManualFaceService {
 		}
 
 		return $unignored;
+	}
+
+	/**
+	 * Puts markings back to wait for their search, after it failed or found
+	 * no face: the user asks for it again. A marking that waits already, or
+	 * has its face, is left as it is, and so is a face that is no marking.
+	 *
+	 * The clustering may group what the search finds, unless the user ignored
+	 * the marking: that one stays out of it whatever is found.
+	 *
+	 * @param Face[] $faces
+	 *
+	 * @return int[] the markings that wait for their search again
+	 */
+	public function searchAgain(string $userId, array $faces): array {
+		$ignoredClusters = $this->clusterMapper->findHiddenIds($userId, $this->clustersOf($faces));
+
+		$waiting = [];
+		foreach ($faces as $face) {
+			$ignored = !is_null($face->getCluster()) && in_array((int) $face->getCluster(), $ignoredClusters, true);
+			if ($this->faceMapper->requeueMarking((int) $face->getId(), $ignored ? null : true)) {
+				$waiting[] = (int) $face->getId();
+			}
+		}
+
+		return $waiting;
 	}
 
 	/**

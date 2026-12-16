@@ -42,14 +42,35 @@ confidence is below `min_confidence`, or the user detached it, which sets
 `is_groupable` to false. Those faces get a cluster of their own and are never
 compared, so they cannot attract other faces into it.
 
-`is_manual` says that the user put the face there, either by drawing it on a
-photo or by saying that a detected one is somebody else. Analyzing the file
-again replaces the faces the model found, and these are not among them: they
-are kept, because nothing would ever produce them a second time. A face drawn
-by hand starts without a descriptor, since no model was involved in finding it,
-and `ManualFaceDescriptorTask` looks for one in the marked region when the user
-asked for the face to be used for recognition. Until it has one the face takes
-no part in any comparison.
+`is_manual` says that the user put the face there: by drawing it on a photo, by
+having a region of a photo searched again, or by saying that a detected face is
+somebody else. Analyzing the file again replaces the faces the model found, and
+these are not among them: they are kept, because nothing would ever produce
+them a second time. When the analysis finds one of them by itself, it writes
+what it found into that row instead of adding a second face.
+
+`manual_state` is only set for a face the user drew, a marking, and for the
+faces found in a region the user had searched. A marking starts as `pending`,
+without a descriptor, since no model was involved in finding it. If the
+administrator switched the search of marked regions on, `ManualFaceDescriptorTask`
+looks for a face in the marked region: `found` takes its descriptor, its box and
+its confidence (`box_adjusted` says the box moved away from what was drawn),
+`no_face` stays a named box that takes no part in any comparison, and `failed`
+means the search could not run and can be asked for again. `confirmed` is a
+marking the analysis of the whole photo found by itself later. Without the
+search a marking stays `pending`: an annotation that puts a name on a photo.
+
+## facerecog_manual_regions
+
+A region of a photo the user asked to be searched for faces again, because the
+analysis of the whole photo saw the faces in it too small: the `image` it is
+on, its rectangle in pixels of the original photo, and its `state`.
+
+`ManualRegionTask` searches the `pending` ones, if the administrator switched
+the search on, and creates every face it finds there. A region that is `done`
+keeps how many faces were created, and how many of them are too small or too
+uncertain for the clustering; one that is `failed` keeps the reason in `error`.
+The user, model and file of a region are the ones of its image.
 
 ## facerecog_clusters
 

@@ -229,6 +229,12 @@ return ['routes' =>
 		'url'  => '/api/2.0/faces/unignore',
 		'verb' => 'POST'
 	],
+	// Ask for the search of markings again, after it failed or found no face; the faces are in the body
+	[
+		'name' => 'Api#searchFacesAgain',
+		'url'  => '/api/2.0/faces/search',
+		'verb' => 'POST'
+	],
 	// Delete regions drawn to be searched; the regions are in the body
 	[
 		'name' => 'Api#deleteRegions',

@@ -39,22 +39,20 @@ use OCA\FaceRecognition\Db\ImageMapper;
 
 use OCA\FaceRecognition\Db\Person;
 use OCA\FaceRecognition\Db\ClusterMapper;
-use OCA\FaceRecognition\Db\ManualRegion;
 use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 
 use OCA\FaceRecognition\Helper\FaceParticipation;
-use OCA\FaceRecognition\Helper\ManualFaceDetector;
+use OCA\FaceRecognition\Helper\ImageUtil;
 
+use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ManualFaceService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\UrlService;
 
-use Psr\Log\LoggerInterface;
-
 class ApiController extends NcApiController {
 
-	/** How many faces one request may delete, ignore or stop ignoring */
+	/** How many faces, or regions, one request may name */
 	private const MAX_FACES_PER_REQUEST = 500;
 
 	/** @var FaceMapper */
@@ -81,8 +79,8 @@ class ApiController extends NcApiController {
 	/** @var ManualFaceService */
 	private $manualFaceService;
 
-	/** @var LoggerInterface */
-	private $logger;
+	/** @var FileService */
+	private $fileService;
 
 	/** @var string */
 	private $userId;
@@ -97,8 +95,8 @@ ClusterMapper   $clusterMapper,
 		SettingsService $settingsService,
 		UrlService      $urlService,
 		ManualRegionMapper $manualRegionMapper,
-		LoggerInterface $logger,
 		ManualFaceService $manualFaceService,
+		FileService     $fileService,
 		$UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -110,8 +108,8 @@ $this->clusterMapper  = $clusterMapper;
 		$this->settingsService = $settingsService;
 		$this->urlService      = $urlService;
 		$this->manualRegionMapper = $manualRegionMapper;
-		$this->logger          = $logger;
 		$this->manualFaceService = $manualFaceService;
+		$this->fileService     = $fileService;
 		$this->userId          = $UserId;
 	}
 
@@ -543,9 +541,6 @@ $this->clusterMapper  = $clusterMapper;
 		if ($faces instanceof JSONResponse)
 			return $faces;
 
-		if (!$this->faceMapper->hasManualStateColumn())
-			return $this->notMigrated('deletions of faces');
-
 		$refused = [];
 		foreach ($faces as $face) {
 			if (FaceParticipation::origin($face->getManualState()) !== FaceParticipation::ORIGIN_MANUAL) {
@@ -605,6 +600,31 @@ $this->clusterMapper  = $clusterMapper;
 	}
 
 	/**
+	 * Asks for the search of markings again, after it failed or found no
+	 * face: they wait for the next run of the background job, like new ones.
+	 * Markings that wait already, or have their face, are left as they are,
+	 * and so are faces that are no markings.
+	 *
+	 * @NoAdminRequired
+	 * @CORS
+	 * @NoCSRFRequired
+	 *
+	 * @param int[] $faceIds
+	 */
+	public function searchFacesAgain(array $faceIds = []): JSONResponse {
+		$faces = $this->ownFaces($faceIds);
+		if ($faces instanceof JSONResponse)
+			return $faces;
+
+		if (!$this->settingsService->getManualSearchEnabled())
+			return $this->searchSwitchedOff();
+
+		$waiting = $this->manualFaceService->searchAgain($this->userId, $faces);
+
+		return new JSONResponse(['faceIds' => $waiting], Http::STATUS_OK);
+	}
+
+	/**
 	 * The faces of a request, all of them the user's, or the answer that
 	 * refuses the request: the faces come from the client, and have to be
 	 * checked before anything is written.
@@ -653,9 +673,6 @@ $this->clusterMapper  = $clusterMapper;
 		if (!$this->settingsService->getUserEnabled($this->userId))
 			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
 
-		if (!$this->manualRegionMapper->isAvailable())
-			return $this->notMigrated('regions');
-
 		if (empty($regionIds) || count($regionIds) > self::MAX_FACES_PER_REQUEST)
 			return new JSONResponse(['error' => 'between 1 and ' . self::MAX_FACES_PER_REQUEST . ' regions are needed'], Http::STATUS_BAD_REQUEST);
 
@@ -703,8 +720,14 @@ $this->clusterMapper  = $clusterMapper;
 	 * regions of the file that were queued for a search come along, and the
 	 * minimums the clustering applies, which hold for the whole file.
 	 *
-	 * Whatever cannot be found out is left null and logged, instead of failing
-	 * the whole answer: the faces are what the client needs above all.
+	 * manualSearch says whether the administrator switched on the search of
+	 * what the user marks. Without it a marking stays what the user drew, and
+	 * no region can be queued.
+	 *
+	 * With $withImage the size of the photo comes along, in the pixels the
+	 * faces are in: a client that has no other way to know it needs it to
+	 * draw them, and to send with a new marking. It costs reading the file,
+	 * so it is only found out when asked for.
 	 *
 	 * @NoAdminRequired
 	 * @CORS
@@ -712,7 +735,7 @@ $this->clusterMapper  = $clusterMapper;
 	 *
 	 * @return JSONResponse
 	 */
-	public function getFacesForFile(int $fileId): JSONResponse {
+	public function getFacesForFile(int $fileId, bool $withImage = false): JSONResponse {
 		if (!$this->settingsService->getUserEnabled($this->userId))
 			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
 
@@ -732,126 +755,87 @@ $this->clusterMapper  = $clusterMapper;
 				$clusterIds[] = (int) $face->getCluster();
 			}
 		}
-		$clusterSizes = $this->unlessFailing('the size of the groups of file ' . $fileId,
-			function () use ($clusterIds): array {
-				return $this->faceMapper->countFacesInClusters($clusterIds);
-			});
-		$names = $this->unlessFailing('the names of the groups of file ' . $fileId,
-			function () use ($clusterIds): array {
-				return $this->clusterMapper->findPersonNames($this->userId, $clusterIds);
-			});
-		$ignored = $this->unlessFailing('the ignored faces of file ' . $fileId,
-			function () use ($clusterIds): array {
-				return $this->clusterMapper->findHiddenIds($this->userId, $clusterIds);
-			});
-
-		$withState = $this->faceMapper->hasManualStateColumn();
+		$clusterSizes = $this->faceMapper->countFacesInClusters($clusterIds);
+		$names = $this->clusterMapper->findPersonNames($this->userId, $clusterIds);
+		$ignored = $this->clusterMapper->findHiddenIds($this->userId, $clusterIds);
 
 		$resp = [];
 		foreach ($faces as $face) {
-			$resp[] = $this->describeFace($face, $withState, $clusterSizes, $names, $ignored, $limits);
+			$resp[] = $this->describeFace($face, $clusterSizes, $names, $ignored, $limits);
 		}
 
-		return new JSONResponse([
-			'faces'   => $resp,
-			'regions' => $this->regionsOfFile($modelId, $fileId),
-			'limits'  => $limits,
-		], Http::STATUS_OK);
+		$image = $this->imageMapper->findFromFile($this->userId, $modelId, $fileId);
+
+		$answer = [
+			'faces'        => $resp,
+			'regions'      => is_null($image) ? [] : $this->manualRegionMapper->findByImage($image->getId()),
+			'limits'       => $limits,
+			'manualSearch' => $this->settingsService->getManualSearchEnabled(),
+		];
+		if ($withImage) {
+			$answer['image'] = $this->sizeOfFile($fileId);
+		}
+
+		return new JSONResponse($answer, Http::STATUS_OK);
+	}
+
+	/**
+	 * The size of the photo of a file of the user, oriented as the faces of
+	 * it are stored. Null when the file cannot be read as a photo.
+	 *
+	 * @return array{width: int, height: int}|null
+	 */
+	private function sizeOfFile(int $fileId): ?array {
+		$node = $this->urlService->getFileNode($fileId);
+		if (is_null($node)) {
+			return null;
+		}
+		try {
+			$localPath = $this->fileService->getLocalFile($node);
+			$size = is_null($localPath) ? null : ImageUtil::sourceSize($localPath);
+		} finally {
+			// The copy of a file that is not on local storage.
+			$this->fileService->clean();
+		}
+		return is_null($size) ? null : ['width' => (int) $size[0], 'height' => (int) $size[1]];
 	}
 
 	/**
 	 * One face as getFacesForFile() gives it.
 	 *
-	 * @param array<int, int>|null $clusterSizes [clusterId => faces], null when unknown
-	 * @param array<int, string|null>|null $names [clusterId => name], null when unknown
-	 * @param int[]|null $ignoredClusters the hidden clusters, where the ignored faces are; null when unknown
+	 * @param array<int, int> $clusterSizes [clusterId => faces]
+	 * @param array<int, string|null> $names [clusterId => name]
+	 * @param int[] $ignoredClusters the hidden clusters, where the ignored faces are
 	 * @param array{minFaceSize: int, minConfidence: float} $limits
 	 */
-	private function describeFace(Face $face, bool $withState, ?array $clusterSizes, ?array $names, ?array $ignoredClusters, array $limits): array {
+	private function describeFace(Face $face, array $clusterSizes, array $names, array $ignoredClusters, array $limits): array {
 		$cluster = $face->getCluster();
-		$ignored = !is_null($cluster) && !is_null($ignoredClusters) && in_array((int) $cluster, $ignoredClusters, true);
-
-		$described = [
-			'id'             => $face->getId(),
-			'x'              => (int) $face->getX(),
-			'y'              => (int) $face->getY(),
-			'width'          => (int) $face->getWidth(),
-			'height'         => (int) $face->getHeight(),
-			'cluster'        => $cluster,
-			'personName'     => is_null($cluster) || is_null($names) ? null : ($names[(int) $cluster] ?? null),
-			'isManual'       => (bool) $face->getIsManual(),
-			'confidence'     => (float) $face->getConfidence(),
-			'manualState'    => null,
-			'boxAdjusted'    => null,
-			'origin'         => null,
-			'clustering'     => null,
-			'excludedReason' => null,
-			// Null without a group, and null as well when the group is there but
-			// its size could not be found out.
-			'clusterSize'    => is_null($cluster) || is_null($clusterSizes) ? null : ($clusterSizes[(int) $cluster] ?? null),
-			// Ignored by the user: in a hidden group of its own. Null when that
-			// could not be found out.
-			'ignored'        => is_null($ignoredClusters) ? null : $ignored,
-		];
-
-		// Before the migration ran there is no state to derive anything from,
-		// and the face goes out as it did before.
-		if (!$withState) {
-			return $described;
-		}
+		$ignored = !is_null($cluster) && in_array((int) $cluster, $ignoredClusters, true);
 
 		$state = $face->getManualState();
 		$participation = FaceParticipation::derive($state, $face->getIsGroupable(),
 			(int) $face->getWidth(), (int) $face->getHeight(), (float) $face->getConfidence(),
 			$limits['minFaceSize'], $limits['minConfidence'], $ignored);
 
-		$described['manualState'] = $state;
-		$described['boxAdjusted'] = (bool) $face->getBoxAdjusted();
-		$described['origin'] = FaceParticipation::origin($state);
-		$described['clustering'] = $participation['clustering'];
-		$described['excludedReason'] = $participation['excludedReason'];
-
-		return $described;
-	}
-
-	/**
-	 * The regions of a file queued for a search, whatever their state. Null
-	 * when they cannot be known, which tells the client to not offer the
-	 * search of a region either.
-	 */
-	private function regionsOfFile(int $modelId, int $fileId): ?array {
-		if (!$this->manualRegionMapper->isAvailable()) {
-			return null;
-		}
-
-		return $this->unlessFailing('the regions of file ' . $fileId,
-			function () use ($modelId, $fileId): array {
-				$image = $this->imageMapper->findFromFile($this->userId, $modelId, $fileId);
-				if (is_null($image)) {
-					return [];
-				}
-				return array_map(function (ManualRegion $region): array {
-					return $region->jsonSerialize();
-				}, $this->manualRegionMapper->findByImage($image->getId()));
-			});
-	}
-
-	/**
-	 * Runs $what, and logs and gives null if it fails, for the parts of an
-	 * answer that are not worth failing the whole answer for.
-	 *
-	 * @return mixed|null
-	 */
-	private function unlessFailing(string $description, callable $what) {
-		try {
-			return $what();
-		} catch (\Throwable $e) {
-			$this->logger->error(ManualFaceDetector::LOG_PREFIX . 'Could not find out ' . $description . ' of user ' . $this->userId . ': ' . $e->getMessage(), [
-				'app' => 'facerecognition',
-				'exception' => $e,
-			]);
-			return null;
-		}
+		return [
+			'id'             => $face->getId(),
+			'x'              => (int) $face->getX(),
+			'y'              => (int) $face->getY(),
+			'width'          => (int) $face->getWidth(),
+			'height'         => (int) $face->getHeight(),
+			'cluster'        => $cluster,
+			'personName'     => is_null($cluster) ? null : ($names[(int) $cluster] ?? null),
+			'confidence'     => (float) $face->getConfidence(),
+			'manualState'    => $state,
+			'boxAdjusted'    => (bool) $face->getBoxAdjusted(),
+			'origin'         => FaceParticipation::origin($state),
+			'clustering'     => $participation['clustering'],
+			'excludedReason' => $participation['excludedReason'],
+			// Null without a group.
+			'clusterSize'    => is_null($cluster) ? null : ($clusterSizes[(int) $cluster] ?? null),
+			// Ignored by the user: in a hidden group of its own.
+			'ignored'        => $ignored,
+		];
 	}
 
 	/**
@@ -869,11 +853,10 @@ $this->clusterMapper  = $clusterMapper;
 	 * clustering places it like any other face, in the cluster of the person
 	 * it looks like if there is one.
 	 *
-	 * Either way ManualFaceDescriptorTask searches the marked region for a
-	 * face, and takes its descriptor and its confidence if it finds one. Until
-	 * then the face has no confidence to speak of, and it is stored with none
-	 * rather than with an invented one: the clustering leaves it alone while it
-	 * waits, because it is pending, and not because of any value put here.
+	 * Either way the face waits, see Face::marked(). If the administrator
+	 * switched the search of marked regions on, ManualFaceDescriptorTask
+	 * searches the region for a face, and takes its descriptor and its
+	 * confidence if it finds one.
 	 *
 	 * @NoAdminRequired
 	 * @CORS
@@ -904,9 +887,6 @@ $this->clusterMapper  = $clusterMapper;
 		if ($this->urlService->getFileNode($fileId) === null)
 			return new JSONResponse(['error' => 'file not found or not accessible'], Http::STATUS_NOT_FOUND);
 
-		if (!$this->faceMapper->hasManualStateColumn())
-			return $this->notMigrated('manual faces');
-
 		$modelId = $this->settingsService->getCurrentFaceModel();
 		$image = $this->imageOfFile($modelId, $fileId);
 
@@ -919,22 +899,7 @@ $this->clusterMapper  = $clusterMapper;
 			$this->clusterMapper->setPerson($clusterId, $person->getId());
 		}
 
-		$face = new Face();
-		$face->setImage($image->getId());
-		$face->cluster = $clusterId;
-		$face->setX($rect['x']);
-		$face->setY($rect['y']);
-		$face->setWidth($rect['width']);
-		$face->setHeight($rect['height']);
-		$face->setConfidence(0.0);
-		$face->landmarks = [];
-		$face->descriptor = [];
-		$face->isGroupable = true;
-		$face->isManual = true;
-		$face->manualState = Face::MANUAL_STATE_PENDING;
-		$face->setCreationTime(new \DateTime());
-
-		$face = $this->faceMapper->insertManualFace($face);
+		$face = $this->faceMapper->insertFace(Face::marked($image->getId(), $rect, $clusterId));
 
 		return new JSONResponse([
 			'faceId'      => $face->getId(),
@@ -977,8 +942,10 @@ $this->clusterMapper  = $clusterMapper;
 		if ($this->urlService->getFileNode($fileId) === null)
 			return new JSONResponse(['error' => 'file not found or not accessible'], Http::STATUS_NOT_FOUND);
 
-		if (!$this->manualRegionMapper->isAvailable() || !$this->faceMapper->hasManualStateColumn())
-			return $this->notMigrated('the search of regions');
+		// A region is there to be searched, and nothing else: without the
+		// search it would wait forever.
+		if (!$this->settingsService->getManualSearchEnabled())
+			return $this->searchSwitchedOff();
 
 		$modelId = $this->settingsService->getCurrentFaceModel();
 		$image = $this->imageOfFile($modelId, $fileId);
@@ -1036,14 +1003,11 @@ $this->clusterMapper  = $clusterMapper;
 	}
 
 	/**
-	 * The answer while the migration that adds what a feature needs did not
-	 * run yet.
+	 * The answer to a request for a search while the administrator has the
+	 * search of what the users mark switched off.
 	 */
-	private function notMigrated(string $feature): JSONResponse {
-		$this->logger->warning(ManualFaceDetector::LOG_PREFIX . ucfirst($feature) . ' are not available until the database migration of the app ran', [
-			'app' => 'facerecognition',
-		]);
-		return new JSONResponse(['error' => $feature . ' are not available until the app is upgraded'], Http::STATUS_SERVICE_UNAVAILABLE);
+	private function searchSwitchedOff(): JSONResponse {
+		return new JSONResponse(['error' => 'the search of marked areas is switched off by the administrator'], Http::STATUS_FORBIDDEN);
 	}
 
 }

@@ -43,6 +43,45 @@ class ImageUtil {
 	}
 
 	/**
+	 * Area an image is scaled down to when it is only decoded to learn its
+	 * size: the bitmap itself is thrown away.
+	 */
+	private const SIZE_ONLY_AREA = 65536;
+
+	/**
+	 * The size of an image as loadInto() gives it: the one of the source file,
+	 * already oriented. That is the frame the faces of the image are stored
+	 * in, so it is what a client needs to draw them, or to say where a new
+	 * one is.
+	 *
+	 * The formats GD decodes are not decoded for this: their header has the
+	 * size, and GD only turns a JPEG, by its EXIF orientation. Anything else
+	 * is decoded, small, because only its decoder knows how it orients it.
+	 *
+	 * @param string $path local path of the image
+	 * @return int[]|null width and height, or null when the image cannot be read
+	 */
+	public static function sourceSize(string $path): ?array {
+		$info = @getimagesize($path);
+		if (is_array($info) && ($info[0] > 0) && ($info[1] > 0) &&
+		    in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_BMP, IMAGETYPE_WEBP], true)) {
+			$width = (int) $info[0];
+			$height = (int) $info[1];
+			if (($info[2] === IMAGETYPE_JPEG) && is_callable('exif_read_data')) {
+				$exif = @exif_read_data($path, 'IFD0');
+				$orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+				// From 5 on the image lies on its side.
+				if (($orientation >= 5) && ($orientation <= 8)) {
+					return [$height, $width];
+				}
+			}
+			return [$width, $height];
+		}
+
+		return self::loadInto(new Image(), $path, true, self::SIZE_ONLY_AREA);
+	}
+
+	/**
 	 * Load an image from a local path into an image instance already created.
 	 *
 	 * The image is loaded with the usual GD backend (through Nextcloud

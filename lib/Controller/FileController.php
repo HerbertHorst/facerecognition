@@ -107,6 +107,11 @@ class FileController extends Controller {
 			// When there are faces but still dont have person, the process is not completed yet.
 			// See issue https://github.com/matiasdelellis/facerecognition/issues/255
 			if (!$face->getCluster()) {
+				// A marking of the user that waits for its search is in no
+				// cluster either, and the photo is analyzed all the same.
+				if (in_array($face->getManualState(), Face::MANUAL_STATES_WAITING, true)) {
+					continue;
+				}
 				$resp['is_processed'] = false;
 				break;
 			}

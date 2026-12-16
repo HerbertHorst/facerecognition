@@ -77,6 +77,9 @@ abstract class ManualFaceTaskTestCase extends TestCase {
 	/** @var string[] The lines the task logged as warnings */
 	protected $warned = [];
 
+	/** @var bool Whether the administrator switched the search of the markings on */
+	protected $searchEnabled = true;
+
 	public function setUp(): void {
 		parent::setUp();
 
@@ -92,6 +95,10 @@ abstract class ManualFaceTaskTestCase extends TestCase {
 		$this->settingsService->method('getCurrentFaceModel')->willReturn(1);
 		$this->settingsService->method('getMinimumFaceSize')->willReturn(40);
 		$this->settingsService->method('getMinimumConfidence')->willReturn(0.99);
+		$this->searchEnabled = true;
+		$this->settingsService->method('getManualSearchEnabled')->willReturnCallback(function (): bool {
+			return $this->searchEnabled;
+		});
 
 		// Every file is lenna.jpg, unless a test says otherwise.
 		$this->fileService->method('getLocalFile')->willReturn(\OC::$SERVERROOT . '/apps/facerecognition/tests/assets/lenna.jpg');

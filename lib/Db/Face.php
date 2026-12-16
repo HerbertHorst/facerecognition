@@ -75,6 +75,29 @@ class Face extends Entity implements JsonSerializable {
 	public const MANUAL_STATE_CONFIRMED = 'confirmed';
 
 	/**
+	 * The search could not run, for a reason that says nothing about the
+	 * marking: the model, the storage or the database failed. It is not tried
+	 * again on every run, and waits until the user asks for it.
+	 */
+	public const MANUAL_STATE_FAILED = 'failed';
+
+	/**
+	 * The states of a marking that waits for its search: it is in no cluster
+	 * until the search ran, and that says nothing about the photo.
+	 */
+	public const MANUAL_STATES_WAITING = [
+		self::MANUAL_STATE_PENDING,
+		self::MANUAL_STATE_FAILED,
+	];
+
+	/** The states of a marking that has no descriptor to compare */
+	public const MANUAL_STATES_WITHOUT_DESCRIPTOR = [
+		self::MANUAL_STATE_PENDING,
+		self::MANUAL_STATE_NO_FACE,
+		self::MANUAL_STATE_FAILED,
+	];
+
+	/**
 	 * Image from this face originated from.
 	 *
 	 * @var int
@@ -209,6 +232,63 @@ class Face extends Entity implements JsonSerializable {
 		$face->confidence  = $faceFromModel['detection_confidence'];
 		$face->landmarks   = isset($faceFromModel['landmarks']) ? $faceFromModel['landmarks'] : [];
 		$face->descriptor  = isset($faceFromModel['descriptor']) ? $faceFromModel['descriptor'] : [];
+		$face->setCreationTime(new \DateTime());
+		return $face;
+	}
+
+	/**
+	 * A face the user drew on a photo. It carries no landmarks, no descriptor
+	 * and no confidence, because no model was involved in finding it, and it
+	 * waits for ManualFaceDescriptorTask to search the marked region for one:
+	 * the clustering leaves it alone until then, because it is pending.
+	 *
+	 * @param array{x: int, y: int, width: int, height: int} $box in pixels of the original image
+	 * @param int|null $clusterId the cluster of the person the user named, or
+	 * none to leave the face for the clustering to place
+	 */
+	public static function marked(int $imageId, array $box, ?int $clusterId = null): Face {
+		$face = new Face();
+		$face->image       = $imageId;
+		$face->cluster     = $clusterId;
+		$face->isGroupable = true;
+		$face->isManual    = true;
+		$face->manualState = self::MANUAL_STATE_PENDING;
+		$face->x           = $box['x'];
+		$face->y           = $box['y'];
+		$face->width       = $box['width'];
+		$face->height      = $box['height'];
+		$face->confidence  = 0.0;
+		$face->landmarks   = [];
+		$face->descriptor  = [];
+		$face->setCreationTime(new \DateTime());
+		return $face;
+	}
+
+	/**
+	 * A face that the search of a region the user marked found. Unlike a face
+	 * drawn by hand it comes out of a detection, so it has everything a face
+	 * of the analysis has, and never waits for anything. It is left without a
+	 * cluster and groupable, for the clustering to place it, and it is manual,
+	 * so that the analysis does not delete it.
+	 *
+	 * @param array{x: int, y: int, width: int, height: int, confidence: float, landmarks: array, descriptor: array} $detected
+	 * in pixels of the original image, see ManualFaceDetector::detect()
+	 */
+	public static function foundInRegion(int $imageId, array $detected): Face {
+		$face = new Face();
+		$face->image       = $imageId;
+		$face->cluster     = null;
+		$face->isGroupable = true;
+		$face->isManual    = true;
+		$face->manualState = self::MANUAL_STATE_FOUND;
+		$face->boxAdjusted = false;
+		$face->x           = $detected['x'];
+		$face->y           = $detected['y'];
+		$face->width       = $detected['width'];
+		$face->height      = $detected['height'];
+		$face->confidence  = $detected['confidence'];
+		$face->landmarks   = $detected['landmarks'];
+		$face->descriptor  = $detected['descriptor'];
 		$face->setCreationTime(new \DateTime());
 		return $face;
 	}

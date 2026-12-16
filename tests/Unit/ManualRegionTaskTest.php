@@ -49,7 +49,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		$this->model->method('getMaximumArea')->willReturn(158 * 158);
 
 		$this->inserted = [];
-		$this->faceMapper->method('insertRescanFace')->willReturnCallback(function (Face $face) {
+		$this->faceMapper->method('insertFace')->willReturnCallback(function (Face $face) {
 			$face->setId(1000 + count($this->inserted));
 			$this->inserted[] = $face;
 			return $face;
@@ -64,9 +64,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		return ['id' => $id, 'image' => $imageId, 'file' => $fileId, 'x' => 40, 'y' => 40, 'width' => 60, 'height' => 60];
 	}
 
-	private function migratedWith(array $pending): void {
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
+	private function waiting(array $pending): void {
 		$this->regionMapper->method('findPending')->with(self::USER, 1)->willReturn($pending);
 	}
 
@@ -86,7 +84,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * ones as well, and they are counted apart.
 	 */
 	public function testEveryFaceOfTheRegionIsCreatedAndCounted() {
-		$this->migratedWith([self::pending(3)]);
+		$this->waiting([self::pending(3)]);
 		$this->everyFileExists();
 		$this->faceMapper->method('findByImage')->with(10)->willReturn([]);
 		$this->modelFinds([
@@ -117,7 +115,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * again, and it is not created twice; the face that is there stays.
 	 */
 	public function testAFaceThePhotoHasIsNotCreatedAgain() {
-		$this->migratedWith([self::pending(3)]);
+		$this->waiting([self::pending(3)]);
 		$this->everyFileExists();
 		$this->faceMapper->method('findByImage')->willReturn([$this->existingFace(12, 12, 46, 46)]);
 		$this->modelFinds([
@@ -138,7 +136,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * they are the faces the photo already has.
 	 */
 	public function testTheSameRegionTwiceCreatesNoDuplicates() {
-		$this->migratedWith([self::pending(3), self::pending(4)]);
+		$this->waiting([self::pending(3), self::pending(4)]);
 		$this->everyFileExists();
 		$this->faceMapper->method('findByImage')->willReturnCallback(function () {
 			return array_map(function (Face $face) {
@@ -157,7 +155,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * Without a face in the region, it is done with nothing found.
 	 */
 	public function testARegionWithoutFacesIsDone() {
-		$this->migratedWith([self::pending(3)]);
+		$this->waiting([self::pending(3)]);
 		$this->everyFileExists();
 		$this->faceMapper->method('findByImage')->willReturn([]);
 		$this->modelFinds([]);
@@ -174,7 +172,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * before and after it are searched all the same.
 	 */
 	public function testAnUnreadableFileBetweenTwoRegionsFailsAlone() {
-		$this->migratedWith([self::pending(1, 500), self::pending(2, 404), self::pending(3, 500)]);
+		$this->waiting([self::pending(1, 500), self::pending(2, 404), self::pending(3, 500)]);
 		$this->fileService->method('getFileById')->willReturnCallback(function (int $fileId) {
 			return $fileId === 404 ? null : $this->createMock(File::class);
 		});
@@ -185,20 +183,70 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		$this->regionMapper->method('markDone')->willReturnCallback(function (int $regionId) use (&$done) {
 			$done[] = $regionId;
 		});
+		// The user is not told what is inside the server, the log is.
 		$this->regionMapper->expects($this->once())->method('markFailed')
-			->with(2, $this->stringContains('404'));
+			->with(2, ManualRegionTask::INTERNAL_FAILURE);
 
 		$this->assertTrue($this->runTask($this->task()));
 
 		$this->assertEquals([1, 3], $done);
 		$this->assertWarned('[manual faces] Region 2 on file 404');
+		$this->assertWarned('the file 404 is not available');
+	}
+
+	/**
+	 * What is wrong with the region itself is said to the user as it is.
+	 */
+	public function testARegionThatIsNotOnThePhotoSaysSo() {
+		$off = self::pending(1);
+		$off['x'] = 5000;
+		$this->waiting([$off]);
+		$this->everyFileExists();
+
+		$this->regionMapper->expects($this->once())->method('markFailed')
+			->with(1, $this->stringContains('not on the photo'));
+
+		$this->assertTrue($this->runTask($this->task()));
+	}
+
+	/**
+	 * After three searches in a row that could not run, the rest waits for
+	 * the next run: the cause is not the regions.
+	 */
+	public function testAfterThreeFailuresInARowTheRestIsLeftForTheNextRun() {
+		$this->waiting([self::pending(1, 404), self::pending(2, 404), self::pending(3, 404), self::pending(4, 404)]);
+		$this->fileService->method('getFileById')->willReturn(null);
+
+		$failed = [];
+		$this->regionMapper->method('markFailed')->willReturnCallback(function (int $regionId) use (&$failed) {
+			$failed[] = $regionId;
+		});
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertEquals([1, 2, 3], $failed);
+		$this->assertWarned('[manual faces] The search failed for 3 regions in a row');
+	}
+
+	/**
+	 * With the search switched off by the administrator nothing is searched.
+	 * The regions of photos that are gone are deleted all the same.
+	 */
+	public function testWithTheSearchSwitchedOffNothingIsSearched() {
+		$this->searchEnabled = false;
+
+		$this->regionMapper->expects($this->once())->method('deleteOrphaned')->willReturn(0);
+		$this->regionMapper->expects($this->never())->method('findPending');
+		$this->model->expects($this->never())->method('open');
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertLogged('[manual faces] The search is switched off');
 	}
 
 	/**
 	 * An Error while creating the faces of a region stays with that region.
 	 */
 	public function testAnErrorOfOneRegionStaysWithIt() {
-		$this->migratedWith([self::pending(1), self::pending(2)]);
+		$this->waiting([self::pending(1), self::pending(2)]);
 		$this->everyFileExists();
 		$calls = 0;
 		$this->faceMapper->method('findByImage')->willReturnCallback(function () use (&$calls) {
@@ -209,7 +257,7 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 		});
 		$this->modelFinds([self::rawFace(10, 10, 60, 60, 1.05)], [self::rawFace(10, 10, 60, 60, 1.05)]);
 
-		$this->regionMapper->expects($this->once())->method('markFailed')->with(1, 'broken');
+		$this->regionMapper->expects($this->once())->method('markFailed')->with(1, ManualRegionTask::INTERNAL_FAILURE);
 		$this->regionMapper->expects($this->once())->method('markDone')->with(2, 1, 0, 0);
 
 		$this->assertTrue($this->runTask($this->task()));
@@ -219,12 +267,10 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * An Error outside of a single region ends this task and nothing else.
 	 */
 	public function testAnErrorOfTheTaskItselfDoesNotLeaveIt() {
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 		$this->regionMapper->method('findPending')->willThrowException(new \Error('no such table'));
 
 		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('[manual faces] The regions marked by hand could not be searched');
+		$this->assertWarned('[manual faces] The regions could not be searched');
 	}
 
 	/**
@@ -232,39 +278,10 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	 * the search, and the run says how many.
 	 */
 	public function testTheRegionsOfPhotosThatAreGoneAreDeleted() {
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 		$this->regionMapper->expects($this->once())->method('deleteOrphaned')->willReturn(2);
 		$this->regionMapper->method('findPending')->willReturn([]);
 
 		$this->assertTrue($this->runTask($this->task()));
 		$this->assertLogged('[manual faces] Deleted 2 region(s) of photos that are gone');
-	}
-
-	/**
-	 * Before the migration ran there is no table of regions, and the task
-	 * steps aside, saying why.
-	 */
-	public function testWithoutTheTableTheTaskIsSkipped() {
-		$this->regionMapper->method('isAvailable')->willReturn(false);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
-		$this->regionMapper->expects($this->never())->method('findPending');
-		$this->model->expects($this->never())->method('open');
-
-		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('migration');
-	}
-
-	/**
-	 * The faces of a region carry a state, so without its column the regions
-	 * wait as well.
-	 */
-	public function testWithoutTheStateColumnTheTaskIsSkipped() {
-		$this->regionMapper->method('isAvailable')->willReturn(true);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->regionMapper->expects($this->never())->method('findPending');
-
-		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('migration');
 	}
 }

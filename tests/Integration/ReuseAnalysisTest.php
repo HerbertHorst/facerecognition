@@ -32,6 +32,7 @@ use OCP\IUserManager;
 use OCA\FaceRecognition\BackgroundJob\Tasks\AddMissingImagesTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\EnumerateImagesMissingFacesTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\ImageProcessingTask;
+use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
@@ -115,6 +116,39 @@ class ReuseAnalysisTest extends IntegrationTestCase {
 		$this->assertEquals(count($ownerFaces), count($otherFaces));
 		$this->assertNull($otherFaces[0]->getCluster());
 		$this->assertEquals($ownerFaces[0]->getDescriptor(), $otherFaces[0]->getDescriptor());
+	}
+
+	/**
+	 * Only what the analysis found is reused. What the owner marked by hand is
+	 * theirs: a marking that waits or found no face has no descriptor at all,
+	 * and neither it nor what a search of the owner found is a result of the
+	 * analysis of the photo. A marking the analysis confirmed is one.
+	 */
+	public function testWhatTheOwnerMarkedByHandIsNotCopied() {
+		$faceMapper = $this->container->query(FaceMapper::class);
+
+		$this->analyzeOwnerFastPass();
+		$ownerImage = $this->refineOwner();
+		$ofTheAnalysis = $faceMapper->findByImage($ownerImage->getId());
+		$this->assertCount(1, $ofTheAnalysis);
+
+		$states = [Face::MANUAL_STATE_PENDING, Face::MANUAL_STATE_NO_FACE, Face::MANUAL_STATE_FAILED,
+			Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_CONFIRMED];
+		foreach ($states as $position => $state) {
+			$marking = Face::marked($ownerImage->getId(), ['x' => 200 + 10 * $position, 'y' => 1, 'width' => 5, 'height' => 5]);
+			$marking->manualState = $state;
+			$faceMapper->insertFace($marking);
+		}
+
+		$copied = $faceMapper->copyFaces($ownerImage->getId(), 0);
+
+		$places = array_map(function (Face $face): int {
+			return (int) $face->x;
+		}, $copied);
+		sort($places);
+		$expected = [(int) $ofTheAnalysis[0]->getX(), 240];
+		sort($expected);
+		$this->assertEquals($expected, $places, 'The face of the analysis and the confirmed marking, and nothing else');
 	}
 
 	/**

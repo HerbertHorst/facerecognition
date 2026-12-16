@@ -201,6 +201,9 @@ class SettingsController extends Controller {
 			case SettingsService::OBFUSCATE_FACE_THUMBS_KEY:
 				$this->settingsService->setObfuscateFaces(!$this->settingsService->getObfuscateFaces());
 				break;
+			case SettingsService::MANUAL_SEARCH_ENABLED_KEY:
+				$this->settingsService->setManualSearchEnabled($value === 'true');
+				break;
 			default:
 				$status = self::STATE_ERROR;
 				break;
@@ -236,6 +239,9 @@ class SettingsController extends Controller {
 				break;
 			case SettingsService::ANALYSIS_IMAGE_AREA_KEY:
 				$value = $this->settingsService->getAnalysisImageArea();
+				break;
+			case SettingsService::MANUAL_SEARCH_ENABLED_KEY:
+				$value = $this->settingsService->getManualSearchEnabled();
 				break;
 			default:
 				break;

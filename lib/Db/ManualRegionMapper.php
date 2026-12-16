@@ -31,28 +31,8 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
  */
 class ManualRegionMapper extends QBMapper {
 
-	/** @var bool|null Whether the table exists, once asked */
-	private $available = null;
-
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, 'facerecog_manual_regions', '\OCA\FaceRecognition\Db\ManualRegion');
-	}
-
-	/**
-	 * Whether the table exists. A migration creates it, and the code that
-	 * uses it can be deployed before it ran: until then the regions are left
-	 * out, and nothing else is. The answer is kept for the life of the mapper,
-	 * so the database is asked once per run, or once per request.
-	 */
-	public function isAvailable(): bool {
-		if ($this->available === null) {
-			try {
-				$this->available = $this->db->tableExists($this->getTableName());
-			} catch (\Throwable $e) {
-				$this->available = false;
-			}
-		}
-		return $this->available;
 	}
 
 	/**
@@ -73,25 +53,7 @@ class ManualRegionMapper extends QBMapper {
 		$region->setLowConfidenceCount(0);
 		$region->setCreationTime(new \DateTime());
 
-		$qb = $this->db->getQueryBuilder();
-		$qb->insert($this->getTableName())
-			->values([
-				'image' => $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT),
-				'x' => $qb->createNamedParameter($x, IQueryBuilder::PARAM_INT),
-				'y' => $qb->createNamedParameter($y, IQueryBuilder::PARAM_INT),
-				'width' => $qb->createNamedParameter($width, IQueryBuilder::PARAM_INT),
-				'height' => $qb->createNamedParameter($height, IQueryBuilder::PARAM_INT),
-				'state' => $qb->createNamedParameter(ManualRegion::STATE_PENDING),
-				'found_count' => $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT),
-				'too_small_count' => $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT),
-				'low_confidence_count' => $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT),
-				'creation_time' => $qb->createNamedParameter($region->getCreationTime(), IQueryBuilder::PARAM_DATE),
-			])
-			->executeStatement();
-
-		$region->setId($qb->getLastInsertId());
-
-		return $region;
+		return $this->insert($region);
 	}
 
 	/**
@@ -184,18 +146,6 @@ class ManualRegionMapper extends QBMapper {
 	}
 
 	/**
-	 * Deletes the regions of one image, whatever their state: when a new
-	 * version of the photo replaces its faces, the regions and what their
-	 * search found belong to the old one.
-	 */
-	public function removeFromImage(int $imageId): void {
-		$qb = $this->db->getQueryBuilder();
-		$qb->delete($this->getTableName())
-			->where($qb->expr()->eq('image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
-	}
-
-	/**
 	 * Deletes the regions whose image is gone. An image goes in several ways,
 	 * deleting the photo, the cleanup of stale images, a reset, removing a
 	 * user, and they all remove its faces but know nothing of its regions;
@@ -217,12 +167,7 @@ class ManualRegionMapper extends QBMapper {
 		}
 		$result->closeCursor();
 
-		foreach (array_chunk($ids, 1000) as $chunk) {
-			$delete = $this->db->getQueryBuilder();
-			$delete->delete($this->getTableName())
-				->where($delete->expr()->in('id', $delete->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
-				->executeStatement();
-		}
+		$this->deleteRegions($ids);
 
 		return count($ids);
 	}

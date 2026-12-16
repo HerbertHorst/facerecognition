@@ -23,7 +23,6 @@ namespace OCA\FaceRecognition\Tests\Integration;
 use OCP\IRequest;
 use OCP\AppFramework\Http;
 
-use Psr\Log\LoggerInterface;
 
 use OCA\FaceRecognition\BackgroundJob\Tasks\ManualRegionTask;
 
@@ -61,7 +60,6 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 	public function setUp(): void {
 		parent::setUp();
 		$this->regionMapper = $this->container->query(ManualRegionMapper::class);
-		$this->assertTrue($this->regionMapper->isAvailable(), 'The table of the regions must exist');
 	}
 
 	private function pendingIds(): array {
@@ -98,8 +96,8 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 			$settingsService,
 			$urlService,
 			$this->regionMapper,
-			$this->container->query(LoggerInterface::class),
 			$this->container->query(ManualFaceService::class),
+			$this->container->query(FileService::class),
 			$uid);
 	}
 
@@ -157,8 +155,8 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 
 		// And it shows among the regions of the photo.
 		$faces = $this->controller()->getFacesForFile($image->getFile())->getData();
-		$this->assertEquals($data['regionId'], $faces['regions'][0]['id']);
-		$this->assertEquals('pending', $faces['regions'][0]['state']);
+		$this->assertEquals($data['regionId'], $faces['regions'][0]->getId());
+		$this->assertEquals('pending', $faces['regions'][0]->getState());
 	}
 
 	/**
@@ -293,7 +291,9 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 
 		$failed = $this->region($image->getId(), $region->getId());
 		$this->assertEquals(ManualRegion::STATE_FAILED, $failed->getState());
-		$this->assertStringContainsString((string) $image->getFile(), $failed->getError());
+		// The user reads this, so it says nothing of what is inside the
+		// server: the reason is in the log.
+		$this->assertEquals(ManualRegionTask::INTERNAL_FAILURE, $failed->getError());
 		$this->assertEquals([], $this->pendingIds());
 
 		// The next run leaves it alone.

@@ -263,6 +263,21 @@ class MigrateCommand extends Command {
 	 * @param string $filePath
 	 */
 	private function migrateFace(IModel $model, Face $oldFace, Image $image, string $filePath): void {
+		// A face the user drew that no search found a face in is a box and
+		// nothing more: there is no face for the new model to describe, and a
+		// descriptor of whatever is in the box would be compared as if there
+		// was. It is carried over as the marking it is, and waits for its
+		// search with the new model.
+		if ($oldFace->getIsManual() && in_array($oldFace->getManualState(), Face::MANUAL_STATES_WITHOUT_DESCRIPTOR, true)) {
+			$this->faceMapper->insertFace(Face::marked($image->getId(), [
+				'x' => (int) $oldFace->getX(),
+				'y' => (int) $oldFace->getY(),
+				'width' => (int) $oldFace->getWidth(),
+				'height' => (int) $oldFace->getHeight(),
+			]));
+			return;
+		}
+
 		// Get the rectangle and the confidence of the original face.
 		$faceRect = $this->getFaceRect($oldFace);
 
@@ -271,6 +286,13 @@ class MigrateCommand extends Command {
 
 		// Convert the assoc array into an Face object and insert on database.
 		$face = Face::fromModel($image->getId(), $faceAssoc);
+		// What the user put there by hand stays theirs: without this the next
+		// analysis of the photo would replace it like any face of its own.
+		if ($oldFace->getIsManual()) {
+			$face->isManual    = true;
+			$face->manualState = $oldFace->getManualState();
+			$face->boxAdjusted = $oldFace->getBoxAdjusted();
+		}
 		$this->faceMapper->insertFace($face);
 	}
 

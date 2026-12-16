@@ -232,3 +232,16 @@
 	border-radius: 10px;
 	background-color: darkgray;
 }
+
+.manual-search-note {
+	max-width: 900px;
+	margin: 8px 0;
+	padding: 12px 16px;
+	border-inline-start: 4px solid var(--color-warning, #a37200);
+	border-radius: var(--border-radius, 3px);
+	background-color: var(--color-background-hover, #f5f5f5);
+}
+
+.manual-search-note p + p {
+	margin-top: 6px;
+}

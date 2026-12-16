@@ -75,6 +75,10 @@ abstract class ManualFaceIntegrationTestCase extends IntegrationTestCase {
 		$this->setAppValue('min_image_size', '1');
 		$this->setAppValue('max_image_area', (string) (200 * 200));
 
+		// The search of what the user marks is off unless the administrator
+		// switches it on, and it is what most of these tests are about.
+		$this->setAppValue(SettingsService::MANUAL_SEARCH_ENABLED_KEY, 'true');
+
 		$modelManager = $this->container->query(ModelManager::class);
 		$modelManager->getModel(DlibHogModel::FACE_MODEL_ID)->install();
 		$modelManager->getModel(DlibCnn5Model::FACE_MODEL_ID)->install();
@@ -184,19 +188,8 @@ abstract class ManualFaceIntegrationTestCase extends IntegrationTestCase {
 	 * in the given cluster or in none.
 	 */
 	protected function insertMarking(int $imageId, int $x, int $y, int $width, int $height, ?int $clusterId = null): Face {
-		$face = new Face();
-		$face->setImage($imageId);
-		$face->cluster = $clusterId;
-		$face->setX($x);
-		$face->setY($y);
-		$face->setWidth($width);
-		$face->setHeight($height);
-		$face->setConfidence(0.0);
-		$face->landmarks = [];
-		$face->descriptor = [];
-		$face->isGroupable = true;
-		$face->setCreationTime(new \DateTime());
-		return $this->container->query(FaceMapper::class)->insertManualFace($face);
+		return $this->container->query(FaceMapper::class)->insertFace(Face::marked($imageId,
+			['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height], $clusterId));
 	}
 
 	/**
@@ -204,17 +197,11 @@ abstract class ManualFaceIntegrationTestCase extends IntegrationTestCase {
 	 * not the one of any real face.
 	 */
 	protected function insertRescanFace(int $imageId, array $box, ?array $descriptor = null): Face {
-		$face = new Face();
-		$face->image = $imageId;
-		$face->x = $box['x'];
-		$face->y = $box['y'];
-		$face->width = $box['width'];
-		$face->height = $box['height'];
-		$face->confidence = 1.05;
-		$face->landmarks = [['x' => $box['x'], 'y' => $box['y']]];
-		$face->descriptor = $descriptor ?? self::descriptor(0.0);
-		$face->setCreationTime(new \DateTime());
-		return $this->container->query(FaceMapper::class)->insertRescanFace($face);
+		return $this->container->query(FaceMapper::class)->insertFace(Face::foundInRegion($imageId, $box + [
+			'confidence' => 1.05,
+			'landmarks' => [['x' => $box['x'], 'y' => $box['y']]],
+			'descriptor' => $descriptor ?? self::descriptor(0.0),
+		]));
 	}
 
 	/**

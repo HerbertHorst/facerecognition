@@ -29,7 +29,6 @@ use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\PersonMapper;
 
 use OCA\FaceRecognition\Service\ManualFaceService;
-use OCA\FaceRecognition\Service\SettingsService;
 
 /**
  * A marking that turns out to be a face already on the photo is merged into
@@ -122,59 +121,17 @@ class ManualFaceMergeAndIgnoreTest extends ManualFaceIntegrationTestCase {
 	}
 
 	/**
-	 * A marking next to a face of the analysis is another face, and stays.
+	 * A marking of a face that was marked before: the newer goes into the
+	 * older, whose face takes the newer name, which is the last one the user
+	 * gave.
 	 */
-	public function testAMarkingElsewhereStays() {
-		$autoId = $this->faceOfTheAnalysis();
-		$elsewhere = $this->insertRescanFace($this->image->getId(), ['x' => 0, 'y' => 0, 'width' => 30, 'height' => 30], self::descriptor(0.2));
-
-		$this->assertEquals(0, $this->service()->mergeFoundMarkings($this->user->getUID(), self::MODEL_ID));
-
-		$this->assertEqualsCanonicalizing([$autoId, $elsewhere->getId()], $this->faceIdsOf($this->image->getId()));
-	}
-
-	/**
-	 * The markings searched before the search merged them are merged by the
-	 * next run, once: a duplicate made afterwards is not looked for again.
-	 */
-	public function testTheMarkingsSearchedBeforeAreMergedOnce() {
-		$autoId = $this->faceOfTheAnalysis();
-		$auto = $this->row($autoId);
-		$duplicate = function (string $name) use ($auto): int {
-			$marking = $this->insertMarking($this->image->getId(), 30, 40, 110, 110, $this->clusterOf($name));
-			$this->setColumns($marking->getId(), [
-				'manual_state' => Face::MANUAL_STATE_FOUND,
-				'descriptor' => self::descriptor(0.1),
-				'x' => $auto['x'] + 2, 'y' => $auto['y'] + 3,
-				'width' => $auto['width'], 'height' => $auto['height'],
-			]);
-			return $marking->getId();
-		};
-
-		$first = $duplicate('Alice');
+	public function testAMarkingOfAFaceMarkedBeforeGoesIntoIt() {
+		$older = $this->insertMarking($this->image->getId(), 30, 40, 110, 110, $this->clusterOf('Alice'));
 		$this->runDescriptorTask();
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $this->row($older->getId())['manual_state']);
 
-		$this->assertNull($this->row($first));
-		$this->assertEquals('Alice', $this->nameOfCluster($this->row($autoId)['cluster']));
-		$this->assertTrue($this->container->query(SettingsService::class)->getManualDuplicatesMerged($this->user->getUID()));
-
-		$second = $duplicate('Bob');
+		$this->insertMarking($this->image->getId(), 34, 44, 110, 110, $this->clusterOf('Bob'));
 		$this->runDescriptorTask();
-
-		$this->assertNotNull($this->row($second), 'The merge of the markings searched before runs once');
-	}
-
-	/**
-	 * Two markings of the same face: the newer goes into the older, whose
-	 * face takes the newer name, which is the last one the user gave.
-	 */
-	public function testTheNewerOfTwoMarkingsOfTheSameFaceGoesIntoTheOlder() {
-		$older = $this->insertRescanFace($this->image->getId(), ['x' => 49, 'y' => 62, 'width' => 75, 'height' => 75], self::descriptor(0.1));
-		$this->container->query(ClusterMapper::class)->attachFaces([$older->getId()], $this->clusterOf('Alice'));
-		$newer = $this->insertRescanFace($this->image->getId(), ['x' => 52, 'y' => 60, 'width' => 74, 'height' => 78], self::descriptor(0.2));
-		$this->container->query(ClusterMapper::class)->attachFaces([$newer->getId()], $this->clusterOf('Bob'));
-
-		$this->assertEquals(1, $this->service()->mergeFoundMarkings($this->user->getUID(), self::MODEL_ID));
 
 		$this->assertEquals([$older->getId()], $this->faceIdsOf($this->image->getId()));
 		$this->assertEquals('Bob', $this->nameOfCluster($this->row($older->getId())['cluster']));
@@ -217,6 +174,42 @@ class ManualFaceMergeAndIgnoreTest extends ManualFaceIntegrationTestCase {
 		$placed = $this->row($autoId)['cluster'];
 		$this->assertNotNull($placed);
 		$this->assertFalse($this->isHidden($placed));
+	}
+
+	/**
+	 * A face in a hidden group with other faces was not ignored on its own:
+	 * the user hid the whole group. Given back to the clustering it would
+	 * join the faces it looks like, in that same hidden group, and be ignored
+	 * again. It gets a visible group of its own instead and stays there.
+	 */
+	public function testAFaceTakenOutOfAHiddenGroupStaysOut() {
+		$clusterMapper = $this->container->query(ClusterMapper::class);
+
+		// Three faces that look the same, grouped by the clustering, and hidden.
+		$faces = [];
+		foreach ([0.0, 0.0001, 0.0002] as $offset) {
+			$faces[] = $this->insertDetectedFace(self::descriptor($offset), 100, 1.0)->getId();
+		}
+		$this->runClustering();
+		$group = $this->row($faces[0])['cluster'];
+		$this->assertNotNull($group);
+		$this->assertEquals($group, $this->row($faces[1])['cluster']);
+		$this->assertEquals($group, $this->row($faces[2])['cluster']);
+		$clusterMapper->setVisibility($group, false);
+
+		$this->assertEquals([$faces[1]], $this->service()->unignore($this->user->getUID(), [$this->face($faces[1])]));
+
+		$own = $this->row($faces[1])['cluster'];
+		$this->assertNotNull($own);
+		$this->assertNotEquals($group, $own);
+		$this->assertFalse($this->isHidden($own));
+		$this->assertFalse($this->row($faces[1])['is_groupable'], 'Like a face the user took out of its group');
+		$this->assertTrue($this->isHidden($group), 'The others stay hidden');
+		$this->assertEquals($group, $this->row($faces[0])['cluster']);
+
+		$this->runClustering();
+		$this->assertEquals($own, $this->row($faces[1])['cluster'], 'The clustering does not put it back');
+		$this->assertFalse($this->isHidden($this->row($faces[1])['cluster']));
 	}
 
 	/**
