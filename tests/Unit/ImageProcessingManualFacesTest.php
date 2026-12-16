@@ -20,7 +20,6 @@
  */
 namespace OCA\FaceRecognition\Tests\Unit;
 
-use OCP\Files\File;
 use OCP\Lock\ILockingProvider;
 
 use OCA\FaceRecognition\BackgroundJob\Tasks\ImageProcessingTask;
@@ -95,14 +94,16 @@ class ImageProcessingManualFacesTest extends ManualFaceTaskTestCase {
 		$this->context->propertyBag['images'] = [$this->image];
 	}
 
-	private function analyze(bool $fastPass): void {
+	private function analyze(bool $fastPass, bool $failing = false): void {
 		$this->context->propertyBag['run_mode'] = $fastPass ? 'fast-mode' : 'default-mode';
 
 		$task = new ImageProcessingTask($this->imageMapper, $this->faceMapper, $this->fileService,
 			$this->settingsService, $this->modelManager, $this->createMock(ILockingProvider::class));
 		$this->assertTrue($this->runTask($task));
 		$this->assertNotNull($this->processed, 'The photo must have been processed');
-		$this->assertNull($this->processed['error'], 'The photo must not record an error');
+		if (!$failing) {
+			$this->assertNull($this->processed['error'], 'The photo must not record an error');
+		}
 	}
 
 	private function oldFace(int $id, int $x, int $y, int $size, ?int $cluster, bool $groupable, bool $manual, ?string $state): Face {
@@ -122,7 +123,6 @@ class ImageProcessingManualFacesTest extends ManualFaceTaskTestCase {
 
 	/** The image has these faces, of which the manual ones are put there by the user. */
 	private function imageHas(Face ...$faces): void {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 		$this->faceMapper->method('findByImage')->with(10)->willReturn($faces);
 		$this->faceMapper->method('findManualFacesOfImage')->with(10)->willReturn(
 			array_values(array_filter($faces, function (Face $face) {
@@ -220,57 +220,22 @@ class ImageProcessingManualFacesTest extends ManualFaceTaskTestCase {
 	}
 
 	/**
-	 * If matching with the faces put there by hand fails, the photo is
-	 * processed as before, and it does not record an error: a photo with an
-	 * error is not analyzed again until the user resets the errors.
+	 * If writing into the faces put there by hand fails, the photo fails like
+	 * it does for any other reason: it records the error, and keeps the faces
+	 * it had.
 	 */
-	public function testAFailureOfTheMatchingProcessesThePhotoAsBefore() {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
-		$this->faceMapper->method('findManualFacesOfImage')->willThrowException(new \RuntimeException('no such column'));
-		$this->faceMapper->method('findByImage')->willReturn([]);
-		$this->faceMapper->expects($this->never())->method('overwriteWithAnalysis');
-
-		$this->analyze(false);
-
-		$this->assertCount(1, $this->processed['faces']);
-		$this->assertTrue($this->processed['refined']);
-		$this->assertWarned('[manual faces] Image 10');
-	}
-
-	/**
-	 * If writing into the faces put there by hand fails, the photo is
-	 * processed as before as well.
-	 */
-	public function testAFailureOfTheOverwriteProcessesThePhotoAsBefore() {
+	public function testAFailureOfTheOverwriteIsTheFailureOfThePhoto() {
 		$manual = $this->oldFace(77, 52, 52, 46, 7, true, true, Face::MANUAL_STATE_FOUND);
 
 		// A mapper of its own, since the one of setUp() records the overwrite.
 		$this->faceMapper = $this->createMock(FaceMapper::class);
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 		$this->faceMapper->method('findManualFacesOfImage')->willReturn([$manual]);
 		$this->faceMapper->method('findByImage')->willReturn([$manual]);
 		$this->faceMapper->method('overwriteWithAnalysis')->willThrowException(new \RuntimeException('deadlock'));
 
-		$this->analyze(false);
+		$this->analyze(false, true);
 
-		// As before: the find is created, and inherits the cluster of the face
-		// in its place.
-		$this->assertCount(1, $this->processed['faces']);
-		$this->assertEquals(7, $this->processed['faces'][0]->getCluster());
-		$this->assertWarned('deadlock');
-	}
-
-	/**
-	 * Before the migration ran, the faces put there by hand cannot be told
-	 * apart, and the photo is processed as before, without trying.
-	 */
-	public function testBeforeTheMigrationThePhotoIsProcessedAsBefore() {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->faceMapper->method('findByImage')->willReturn([]);
-		$this->faceMapper->expects($this->never())->method('findManualFacesOfImage');
-
-		$this->analyze(false);
-
-		$this->assertCount(1, $this->processed['faces']);
+		$this->assertInstanceOf(\RuntimeException::class, $this->processed['error']);
+		$this->assertCount(0, $this->processed['faces']);
 	}
 }

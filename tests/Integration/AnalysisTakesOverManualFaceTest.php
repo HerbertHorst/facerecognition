@@ -23,7 +23,6 @@ namespace OCA\FaceRecognition\Tests\Integration;
 use OCP\IRequest;
 use OCP\AppFramework\Http;
 
-use Psr\Log\LoggerInterface;
 
 use OCA\FaceRecognition\Controller\ApiController;
 use OCA\FaceRecognition\Controller\ClusterController;
@@ -287,7 +286,6 @@ class AnalysisTakesOverManualFaceTest extends ManualFaceIntegrationTestCase {
 			$this->container->query(SettingsService::class),
 			$this->urlService(),
 			$this->container->query(ManualRegionMapper::class),
-			$this->container->query(LoggerInterface::class),
 			$this->container->query(ManualFaceService::class),
 			$this->container->query(FileService::class),
 			$this->user->getUID());

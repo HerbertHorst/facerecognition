@@ -122,6 +122,42 @@ class ManualFaceBackgroundServiceTest extends ManualFaceIntegrationTestCase {
 		$this->assertNotNull($this->row($faceIds[0])['cluster'], 'The clustering must have run after the search');
 	}
 
+	/**
+	 * One run is enough: what the user marked is searched, and the clustering
+	 * of the same run places what was found, in the default mode as well,
+	 * which clusters before it analyzes.
+	 *
+	 * The photo counts as analyzed without a face, as when the analysis of
+	 * the whole photo saw the face too small, which is what a marking is for.
+	 */
+	public function testOneRunTakesWhatWasMarkedIntoItsGroup() {
+		$this->setAppValue('analysis_image_area', (string) (1024 * 1024));
+
+		$imageMapper = $this->container->query(ImageMapper::class);
+		$marked = $this->upload('marked.jpg', $this->lenna());
+		$imageMapper->imageProcessed($marked, [], 0, null, true);
+		$searched = $this->upload('searched.jpg', $this->lenna());
+		$imageMapper->imageProcessed($searched, [], 0, null, true);
+
+		$marking = $this->insertMarking($marked->getId(), 30, 40, 110, 110);
+		$region = $this->container->query(ManualRegionMapper::class)->enqueue($searched->getId(), 0, 0, 158, 158);
+
+		$service = new BackgroundService(new Application(), $this->context);
+		$service->execute(0, false, 'default-mode', $this->user);
+
+		$row = $this->row($marking->getId());
+		$this->assertEquals(Face::MANUAL_STATE_FOUND, $row['manual_state']);
+		$this->assertNotNull($row['cluster'], 'The clustering of the same run placed the marking');
+
+		$this->assertEquals(ManualRegion::STATE_DONE, $this->stateOfRegion($searched->getId(), $region->getId()));
+		$found = $this->faceIdsOf($searched->getId());
+		$this->assertCount(1, $found);
+		$this->assertNotNull($this->row($found[0])['cluster'], 'The clustering of the same run placed the face of the region');
+
+		// The same face twice: they are in the same group.
+		$this->assertEquals($row['cluster'], $this->row($found[0])['cluster']);
+	}
+
 	private function stateOfRegion(int $imageId, int $regionId): string {
 		foreach ($this->container->query(ManualRegionMapper::class)->findByImage($imageId) as $region) {
 			if ($region->getId() === $regionId) {

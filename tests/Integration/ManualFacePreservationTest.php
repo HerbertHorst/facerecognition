@@ -67,7 +67,7 @@ class ManualFacePreservationTest extends ManualFaceIntegrationTestCase {
 		$detected = $faceMapper->insertFace($this->makeFace($image->getId(), [0.1, 0.2, 0.3]));
 
 		// ... and a user-added manual face (no descriptor, is_manual = true).
-		$manual = $faceMapper->insertManualFace($this->makeFace($image->getId(), []));
+		$manual = $faceMapper->insertFace(Face::marked($image->getId(), ['x' => 10, 'y' => 10, 'width' => 50, 'height' => 50]));
 
 		$this->assertCount(2, $faceMapper->getFaces($userId, $modelId));
 
@@ -171,8 +171,6 @@ class ManualFacePreservationTest extends ManualFaceIntegrationTestCase {
 
 	/**
 	 * Build a Face fixture for the given image with the given descriptor.
-	 * insertManualFace() forces is_manual=true and an empty descriptor on its
-	 * own, so this fixture works for both detected and manual faces.
 	 *
 	 * @param float[] $descriptor
 	 */

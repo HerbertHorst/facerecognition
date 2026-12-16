@@ -68,8 +68,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 		return $face;
 	}
 
-	private function migratedWith(array $pending): void {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
+	private function waiting(array $pending): void {
 		$this->faceMapper->method('findManualFacesPendingDescriptor')->with(self::USER, 1)->willReturn($pending);
 	}
 
@@ -78,7 +77,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * detector gave the face, and not an invented one.
 	 */
 	public function testTheFoundFaceIsStoredWithTheConfidenceOfTheDetector() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 0.42, [0.5, 0.6])]);
 
@@ -94,7 +93,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * that is recorded, so the user can be told the box moved.
 	 */
 	public function testABoxThatMovedIsRecorded() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		// A face in the upper left corner, that only touches the drawn box
 		// with a corner of 20 x 20 pixels.
@@ -111,7 +110,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * someone else's: its descriptor is not taken for the marking.
 	 */
 	public function testAFaceOnlyInTheMarginIsNotTaken() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		// A face in the upper left corner of the margin, nowhere near the box.
 		$this->modelFinds([self::rawFace(0, 0, 18, 18, 1.02)]);
@@ -126,7 +125,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * A box that stays where it was drawn is not reported as moved.
 	 */
 	public function testABoxThatStayedIsNotRecordedAsMoved() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		// A little tighter than drawn, but the same face.
 		$this->modelFinds([self::rawFace(24, 24, 66, 66, 1.02)]);
@@ -142,7 +141,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * when a bigger one reaches into it from the margin.
 	 */
 	public function testTheFaceOnTheDrawnBoxIsTakenAndNotTheBiggest() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		$this->modelFinds([
 			// 45 x 45 at 65,65 of the photo: bigger, but mostly in the margin.
@@ -163,7 +162,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * in the files of that one.
 	 */
 	public function testThePhotoIsLookedForInTheFilesOfTheUserOfTheMarking() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 
 		$calls = [];
@@ -185,7 +184,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * no descriptor is made up.
 	 */
 	public function testNoFaceIsRecorded() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		$this->modelFinds([]);
 
@@ -200,7 +199,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * that it is not taken again on every run, and the next one is searched.
 	 */
 	public function testAnUnreadableFileIsRecordedAndTheNextMarkingIsSearched() {
-		$this->migratedWith([self::pending(7, 404), self::pending(8, 500)]);
+		$this->waiting([self::pending(7, 404), self::pending(8, 500)]);
 		$this->fileService->method('getFileById')->willReturnCallback(function (int $fileId) {
 			return $fileId === 404 ? null : $this->createMock(File::class);
 		});
@@ -214,7 +213,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 			->with(8, $this->anything(), 40, 40, 50, 50, 1.0, false);
 
 		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('[manual faces] Manual face 7 on file 404');
+		$this->assertWarned('[manual faces] Marking 7 on file 404');
 	}
 
 	/**
@@ -224,7 +223,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	public function testARegionThatIsNotOnThePhotoIsRecordedAsNoFace() {
 		$off = self::pending(7);
 		$off['x'] = 5000;
-		$this->migratedWith([$off]);
+		$this->waiting([$off]);
 		$this->everyFileExists();
 
 		$this->faceMapper->expects($this->once())->method('markManualFaceNotGroupable')->with(7);
@@ -240,7 +239,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * is, for the next run.
 	 */
 	public function testAfterThreeFailuresInARowTheRestIsLeftForTheNextRun() {
-		$this->migratedWith([self::pending(1, 404), self::pending(2, 404), self::pending(3, 404), self::pending(4, 404), self::pending(5, 404)]);
+		$this->waiting([self::pending(1, 404), self::pending(2, 404), self::pending(3, 404), self::pending(4, 404), self::pending(5, 404)]);
 		$this->fileService->method('getFileById')->willReturn(null);
 
 		$failed = [];
@@ -257,7 +256,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * A search that ran in between starts the count again.
 	 */
 	public function testASearchThatRanStartsTheCountOfFailuresAgain() {
-		$this->migratedWith([self::pending(1, 404), self::pending(2, 404), self::pending(3, 500), self::pending(4, 404), self::pending(5, 404)]);
+		$this->waiting([self::pending(1, 404), self::pending(2, 404), self::pending(3, 500), self::pending(4, 404), self::pending(5, 404)]);
 		$this->fileService->method('getFileById')->willReturnCallback(function (int $fileId) {
 			return $fileId === 404 ? null : $this->createMock(File::class);
 		});
@@ -276,14 +275,12 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 */
 	public function testWithTheSearchSwitchedOffNothingIsSearched() {
 		$this->searchEnabled = false;
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 
 		$this->faceMapper->expects($this->never())->method('findManualFacesPendingDescriptor');
-		$this->manualFaces->expects($this->never())->method('mergeFoundMarkings');
 		$this->model->expects($this->never())->method('open');
 
 		$this->assertTrue($this->runTask($this->task()));
-		$this->assertLogged('[manual faces] The search of the regions marked by hand is switched off');
+		$this->assertLogged('[manual faces] The search is switched off');
 	}
 
 	/**
@@ -292,7 +289,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * leaves a task.
 	 */
 	public function testAnErrorOfOneMarkingStaysWithIt() {
-		$this->migratedWith([self::pending(7), self::pending(8)]);
+		$this->waiting([self::pending(7), self::pending(8)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)], [self::rawFace(20, 20, 70, 70, 1.0)]);
 
@@ -315,11 +312,10 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * ends this task and nothing else: it returns like it always does.
 	 */
 	public function testAnErrorOfTheTaskItselfDoesNotLeaveIt() {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
 		$this->faceMapper->method('findManualFacesPendingDescriptor')->willThrowException(new \Error('no such table'));
 
 		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('[manual faces] The faces marked by hand could not be searched');
+		$this->assertWarned('[manual faces] The markings could not be searched');
 	}
 
 	/**
@@ -327,7 +323,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * searched all the same.
 	 */
 	public function testAFailureToRecordAFailureDoesNotStopTheOthers() {
-		$this->migratedWith([self::pending(7, 404), self::pending(8, 500)]);
+		$this->waiting([self::pending(7, 404), self::pending(8, 500)]);
 		$this->fileService->method('getFileById')->willReturnCallback(function (int $fileId) {
 			return $fileId === 404 ? null : $this->createMock(File::class);
 		});
@@ -340,23 +336,10 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	}
 
 	/**
-	 * Before the migration ran there is no state to find the pending markings
-	 * by, and the task steps aside, saying why.
-	 */
-	public function testBeforeTheMigrationTheTaskIsSkipped() {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->faceMapper->expects($this->never())->method('findManualFacesPendingDescriptor');
-		$this->model->expects($this->never())->method('open');
-
-		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('migration');
-	}
-
-	/**
 	 * The model is only opened when there is something to search.
 	 */
 	public function testTheModelIsNotOpenedWithoutWork() {
-		$this->migratedWith([]);
+		$this->waiting([]);
 		$this->model->expects($this->never())->method('open');
 
 		$this->assertTrue($this->runTask($this->task()));
@@ -370,7 +353,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * box on top of it.
 	 */
 	public function testAFindThatIsAFaceAlreadyThereIsMergedIntoIt() {
-		$this->migratedWith([self::pending(7, 500, 3)]);
+		$this->waiting([self::pending(7, 500, 3)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 		$there = self::faceOnThePhoto(99, 42, 43, 50, 48);
@@ -381,7 +364,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 		$this->faceMapper->expects($this->never())->method('markManualFaceNotGroupable');
 
 		$this->assertTrue($this->runTask($this->task()));
-		$this->assertLogged('[manual faces] Manual face 7: the face it marks is face 99');
+		$this->assertLogged('[manual faces] Marking 7: the face it marks is face 99');
 	}
 
 	/**
@@ -390,7 +373,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * merged into: merging it into itself would delete it.
 	 */
 	public function testAMarkingSearchedAgainIsNotMergedIntoItself() {
-		$this->migratedWith([self::pending(7, 500, 3)]);
+		$this->waiting([self::pending(7, 500, 3)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 		$this->faceMapper->method('findComparableFacesOfImage')->with(10)->willReturn([self::faceOnThePhoto(7, 40, 40, 50, 50)]);
@@ -407,7 +390,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * its search found.
 	 */
 	public function testAFindNextToAnotherFaceIsStoredAsBefore() {
-		$this->migratedWith([self::pending(7)]);
+		$this->waiting([self::pending(7)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 		$this->faceMapper->method('findComparableFacesOfImage')->willReturn([self::faceOnThePhoto(99, 95, 40, 50, 50)]);
@@ -424,7 +407,7 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	 * there: merging it would bring its face back.
 	 */
 	public function testAnIgnoredMarkingIsNotMerged() {
-		$this->migratedWith([self::pending(7, 500, 3)]);
+		$this->waiting([self::pending(7, 500, 3)]);
 		$this->everyFileExists();
 		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
 		$this->faceMapper->method('findComparableFacesOfImage')->willReturn([self::faceOnThePhoto(99, 40, 40, 50, 50)]);
@@ -434,45 +417,5 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor');
 
 		$this->runTask($this->task());
-	}
-
-	/**
-	 * The markings found before this search merged them are merged once for
-	 * each user, and that is recorded, so it does not run again.
-	 */
-	public function testTheMarkingsFoundBeforeAreMergedOnce() {
-		$this->migratedWith([]);
-		$this->settingsService->method('getManualDuplicatesMerged')->with(self::USER)->willReturn(false);
-		$this->manualFaces->expects($this->once())->method('mergeFoundMarkings')->with(self::USER, 1)->willReturn(2);
-		$this->settingsService->expects($this->once())->method('setManualDuplicatesMerged')->with(self::USER);
-
-		$this->assertTrue($this->runTask($this->task()));
-		$this->assertLogged('[manual faces] Merged 2 marking(s) of user alice');
-	}
-
-	public function testTheMarkingsFoundBeforeAreNotMergedTwice() {
-		$this->migratedWith([]);
-		$this->settingsService->method('getManualDuplicatesMerged')->willReturn(true);
-		$this->manualFaces->expects($this->never())->method('mergeFoundMarkings');
-
-		$this->assertTrue($this->runTask($this->task()));
-	}
-
-	/**
-	 * A failure of that merge is a warning, is tried again on the next run,
-	 * and the markings waiting for their search are still searched.
-	 */
-	public function testAFailingMergeOfTheMarkingsFoundBeforeIsTriedAgain() {
-		$this->migratedWith([self::pending(7)]);
-		$this->everyFileExists();
-		$this->modelFinds([self::rawFace(20, 20, 70, 70, 1.0)]);
-		$this->settingsService->method('getManualDuplicatesMerged')->willReturn(false);
-		$this->manualFaces->method('mergeFoundMarkings')->willThrowException(new \RuntimeException('deadlock'));
-
-		$this->settingsService->expects($this->never())->method('setManualDuplicatesMerged');
-		$this->faceMapper->expects($this->once())->method('setManualFaceDescriptor');
-
-		$this->assertTrue($this->runTask($this->task()));
-		$this->assertWarned('could not be merged, they are left for the next run: deadlock');
 	}
 }

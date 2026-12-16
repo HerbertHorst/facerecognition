@@ -23,6 +23,8 @@
 
 namespace OCA\FaceRecognition\Helper;
 
+use OCA\FaceRecognition\Db\Face;
+
 class FaceRect {
 
 	/**
@@ -31,6 +33,37 @@ class FaceRect {
 	 * faces next to each other near zero.
 	 */
 	public const SAME_FACE_MIN_OVERLAP = 0.35;
+
+	/**
+	 * A box given by its corner and its size, as the edges that are compared
+	 * here.
+	 *
+	 * @param array{x: int, y: int, width: int, height: int} $box
+	 *
+	 * @return array{left: int, right: int, top: int, bottom: int}
+	 */
+	public static function edges(array $box): array {
+		return [
+			'left' => (int) $box['x'],
+			'right' => (int) $box['x'] + (int) $box['width'],
+			'top' => (int) $box['y'],
+			'bottom' => (int) $box['y'] + (int) $box['height'],
+		];
+	}
+
+	/**
+	 * The box of a face, as the edges that are compared here.
+	 *
+	 * @return array{left: int, right: int, top: int, bottom: int}
+	 */
+	public static function edgesOf(Face $face): array {
+		return self::edges([
+			'x' => $face->getX(),
+			'y' => $face->getY(),
+			'width' => $face->getWidth(),
+			'height' => $face->getHeight(),
+		]);
+	}
 
 	public static function overlapPercent(array $rectA, array $rectB): float {
 		// Firts face rect

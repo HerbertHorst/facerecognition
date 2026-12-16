@@ -33,46 +33,13 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 
 class FaceMapper extends QBMapper {
 
-	/** @var bool|null Whether manual_state and box_adjusted exist, once asked */
-	private $hasManualState = null;
-
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, 'facerecog_faces', '\OCA\FaceRecognition\Db\Face');
 	}
 
-	/**
-	 * Whether the columns that keep the state of the faces marked by hand
-	 * exist. A migration adds them, and the code that reads them can be
-	 * deployed before it ran: until then the features that need them are left
-	 * out, instead of taking the analysis and the clustering down with them.
-	 *
-	 * The answer is kept for the life of the mapper, so the database is asked
-	 * once per run of the background job, or once per request.
-	 */
-	public function hasManualStateColumn(): bool {
-		if ($this->hasManualState === null) {
-			try {
-				$qb = $this->db->getQueryBuilder();
-				$qb->select('manual_state', 'box_adjusted')
-					->from($this->getTableName())
-					->setMaxResults(1);
-				$qb->executeQuery()->closeCursor();
-				$this->hasManualState = true;
-			} catch (\Throwable $e) {
-				$this->hasManualState = false;
-			}
-		}
-		return $this->hasManualState;
-	}
-
 	public function find (int $faceId): ?Face {
-		$columns = ['id', 'image', 'cluster', 'x', 'y', 'width', 'height', 'landmarks', 'descriptor', 'confidence', 'is_groupable', 'is_manual'];
-		if ($this->hasManualStateColumn()) {
-			$columns[] = 'manual_state';
-		}
-
 		$qb = $this->db->getQueryBuilder();
-		$qb->select(...$columns)
+		$qb->select('id', 'image', 'cluster', 'x', 'y', 'width', 'height', 'landmarks', 'descriptor', 'confidence', 'is_groupable', 'is_manual', 'manual_state')
 			->from($this->getTableName(), 'f')
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId)));
 		try {
@@ -118,16 +85,11 @@ class FaceMapper extends QBMapper {
 	 * @return Face[]
 	 */
 	public function findFromFile(string $userId, int $modelId, int $fileId): array {
-		// Whether a face takes part in the clustering is derived from these, so
-		// that it cannot disagree with what the clustering really does.
-		$columns = ['f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'creation_time'];
-		if ($this->hasManualStateColumn()) {
-			$columns[] = 'manual_state';
-			$columns[] = 'box_adjusted';
-		}
-
+		// Whether a face takes part in the clustering is derived from is_groupable
+		// and the state of a marking, so that it cannot disagree with what the
+		// clustering really does.
 		$qb = $this->db->getQueryBuilder();
-		$qb->select(...$columns)
+		$qb->select('f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'manual_state', 'box_adjusted', 'creation_time')
 			->from($this->getTableName(), 'f')
 			->innerJoin('f', 'facerecog_images' ,'i', $qb->expr()->eq('f.image', 'i.id'))
 			->where($qb->expr()->eq('i.user', $qb->createParameter('user_id')))
@@ -302,11 +264,9 @@ class FaceMapper extends QBMapper {
 				$qb->expr()->lt('height', $qb->createParameter('min_size')),
 				$qb->expr()->lt('confidence', $qb->createParameter('min_confidence')),
 				$qb->expr()->eq('is_groupable', $qb->createParameter('is_groupable'))
-			));
-		if ($this->hasManualStateColumn()) {
-			$qb->andWhere($this->notWaitingMarking($qb, 'f'));
-		}
-		$qb->setParameter('user', $userId)
+			))
+			->andWhere($this->notWaitingMarking($qb, 'f'))
+			->setParameter('user', $userId)
 			->setParameter('model', $model)
 			->setParameter('min_size', $minSize)
 			->setParameter('min_confidence', $minConfidence)
@@ -524,17 +484,15 @@ class FaceMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('x', 'y', 'width', 'height', 'confidence', 'landmarks', 'descriptor')
 			->from($this->getTableName())
-			->where($qb->expr()->eq('image', $qb->createNamedParameter($fromImageId)));
-		if ($this->hasManualStateColumn()) {
+			->where($qb->expr()->eq('image', $qb->createNamedParameter($fromImageId)))
 			// Only what the analysis found there. What the other user marked
 			// by hand is theirs: it is no result of the analysis, a marking
 			// that waits has no descriptor at all, and none of it is anything
 			// this user asked for.
-			$qb->andWhere($qb->expr()->orX(
+			->andWhere($qb->expr()->orX(
 				$qb->expr()->isNull('manual_state'),
 				$qb->expr()->eq('manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_CONFIRMED))
 			));
-		}
 
 		$result = $qb->executeQuery();
 		$rows = $result->fetchAll();
@@ -584,13 +542,6 @@ class FaceMapper extends QBMapper {
 	 * @return Face[] the faces that were removed
 	 */
 	public function removeAnalysisFacesFromImage(int $imageId): array {
-		if (!$this->hasManualStateColumn()) {
-			// Before the migration there is nothing put there by hand to keep.
-			$removed = $this->findByImage($imageId);
-			$this->removeFromImage($imageId);
-			return $removed;
-		}
-
 		$kept = [];
 		foreach ($this->findManualFacesOfImage($imageId) as $face) {
 			$kept[(int) $face->getId()] = true;
@@ -708,6 +659,13 @@ class FaceMapper extends QBMapper {
 				'landmarks' => $qb->createNamedParameter(json_encode($face->landmarks)),
 				'descriptor' => $qb->createNamedParameter(json_encode($face->descriptor)),
 				'creation_time' => $qb->createNamedParameter($face->creationTime, IQueryBuilder::PARAM_DATE),
+				// What says the user put the face there, see Face::marked()
+				// and Face::foundInRegion(). A face of the analysis has none.
+				'is_manual' => $qb->createNamedParameter((bool) $face->isManual, IQueryBuilder::PARAM_BOOL),
+				'manual_state' => $qb->createNamedParameter($face->manualState),
+				'box_adjusted' => is_null($face->boxAdjusted)
+					? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+					: $qb->createNamedParameter($face->boxAdjusted, IQueryBuilder::PARAM_BOOL),
 			])
 			->executeStatement();
 
@@ -756,13 +714,8 @@ class FaceMapper extends QBMapper {
 	 * @return Face[]
 	 */
 	public function findComparableFacesOfImage(int $imageId): array {
-		$columns = ['f.id', 'f.image', 'f.cluster', 'f.x', 'f.y', 'f.width', 'f.height', 'f.is_groupable', 'f.is_manual'];
-		if ($this->hasManualStateColumn()) {
-			$columns[] = 'f.manual_state';
-		}
-
 		$qb = $this->db->getQueryBuilder();
-		$qb->select(...$columns)
+		$qb->select('f.id', 'f.image', 'f.cluster', 'f.x', 'f.y', 'f.width', 'f.height', 'f.is_groupable', 'f.is_manual', 'f.manual_state')
 			->from($this->getTableName(), 'f')
 			->where($qb->expr()->eq('f.image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
 			->andWhere($this->withDescriptor($qb, 'f'))
@@ -782,46 +735,14 @@ class FaceMapper extends QBMapper {
 	 * a marking that is searched again still carries the descriptor of its
 	 * last search while it waits.
 	 *
-	 * @return \OCP\DB\QueryBuilder\ICompositeExpression|string
+	 * @return \OCP\DB\QueryBuilder\ICompositeExpression
 	 */
 	private function withDescriptor(IQueryBuilder $qb, string $alias) {
-		if (!$this->hasManualStateColumn()) {
-			// Before the migration there is no state, and the descriptor is
-			// all there is to go by.
-			return $qb->expr()->neq($alias . '.descriptor', $qb->createNamedParameter('[]'), IQueryBuilder::PARAM_JSON);
-		}
-
 		return $qb->expr()->orX(
 			$qb->expr()->isNull($alias . '.manual_state'),
 			$qb->expr()->notIn($alias . '.manual_state', $qb->createNamedParameter(
 				Face::MANUAL_STATES_WITHOUT_DESCRIPTOR, IQueryBuilder::PARAM_STR_ARRAY))
 		);
-	}
-
-	/**
-	 * The markings of a user whose search found a face, with their image, so
-	 * that the ones that turned out to be a face already there can be found.
-	 * The faces the search of a region created are among them.
-	 *
-	 * @return array<int, array<string, mixed>> rows with id, image, cluster, x, y, width, height
-	 */
-	public function findFoundMarkings(string $userId, int $modelId): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('f.id', 'f.image', 'f.cluster', 'f.x', 'f.y', 'f.width', 'f.height')
-			->from($this->getTableName(), 'f')
-			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
-			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
-			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->eq('f.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
-			->andWhere($qb->expr()->eq('f.manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_FOUND)))
-			->orderBy('f.image', 'ASC')
-			->addOrderBy('f.id', 'DESC');
-
-		$result = $qb->executeQuery();
-		$rows = $result->fetchAll();
-		$result->closeCursor();
-
-		return $rows;
 	}
 
 	/**
@@ -879,82 +800,6 @@ class FaceMapper extends QBMapper {
 	}
 
 	/**
-	 * Inserts a face the user drew on a photo. It carries no landmarks and no
-	 * descriptor, because no model was involved in finding it, and it waits
-	 * for ManualFaceDescriptorTask to search the marked region for one. The
-	 * cluster is the one of the person the user named, or none when the face
-	 * is left for the clustering to place.
-	 */
-	public function insertManualFace(Face $face): Face {
-		$qb = $this->db->getQueryBuilder();
-
-		$face->manualState = $face->manualState ?? Face::MANUAL_STATE_PENDING;
-
-		$qb->insert($this->getTableName())
-			->values([
-				'image' => $qb->createNamedParameter($face->image),
-				'cluster' => $qb->createNamedParameter($face->cluster),
-				'x' => $qb->createNamedParameter($face->x),
-				'y' => $qb->createNamedParameter($face->y),
-				'width' => $qb->createNamedParameter($face->width),
-				'height' => $qb->createNamedParameter($face->height),
-				'confidence' => $qb->createNamedParameter($face->confidence),
-				'landmarks' => $qb->createNamedParameter(json_encode([])),
-				'descriptor' => $qb->createNamedParameter(json_encode([])),
-				'is_groupable' => $qb->createNamedParameter((bool) $face->isGroupable, IQueryBuilder::PARAM_BOOL),
-				'is_manual' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
-				'manual_state' => $qb->createNamedParameter($face->manualState),
-				'creation_time' => $qb->createNamedParameter($face->creationTime, IQueryBuilder::PARAM_DATE),
-			])
-			->executeStatement();
-
-		$face->setId($qb->getLastInsertId());
-
-		return $face;
-	}
-
-	/**
-	 * Inserts a face that the search of a region the user marked found. Unlike
-	 * a face drawn by hand it comes out of a detection, so it has everything a
-	 * face of the analysis has, and never waits for anything: descriptor,
-	 * landmarks, the box and the confidence the detector gave it.
-	 *
-	 * It is left without a cluster and groupable, for the clustering to place
-	 * it, and it is manual, so the analysis does not delete it.
-	 */
-	public function insertRescanFace(Face $face): Face {
-		$face->cluster = null;
-		$face->isGroupable = true;
-		$face->isManual = true;
-		$face->manualState = Face::MANUAL_STATE_FOUND;
-		$face->boxAdjusted = false;
-
-		$qb = $this->db->getQueryBuilder();
-		$qb->insert($this->getTableName())
-			->values([
-				'image' => $qb->createNamedParameter($face->image),
-				'cluster' => $qb->createNamedParameter(null),
-				'x' => $qb->createNamedParameter($face->x),
-				'y' => $qb->createNamedParameter($face->y),
-				'width' => $qb->createNamedParameter($face->width),
-				'height' => $qb->createNamedParameter($face->height),
-				'confidence' => $qb->createNamedParameter($face->confidence),
-				'landmarks' => $qb->createNamedParameter(json_encode($face->landmarks)),
-				'descriptor' => $qb->createNamedParameter(json_encode($face->descriptor)),
-				'is_groupable' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
-				'is_manual' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
-				'manual_state' => $qb->createNamedParameter(Face::MANUAL_STATE_FOUND),
-				'box_adjusted' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
-				'creation_time' => $qb->createNamedParameter($face->creationTime, IQueryBuilder::PARAM_DATE),
-			])
-			->executeStatement();
-
-		$face->setId($qb->getLastInsertId());
-
-		return $face;
-	}
-
-	/**
 	 * Markings whose search for a descriptor did not run yet. These are what
 	 * ManualFaceDescriptorTask works on.
 	 *
@@ -973,7 +818,8 @@ class FaceMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
 			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId)))
-			->andWhere($this->pendingMarking($qb, 'f'))
+			->andWhere($qb->expr()->eq('f.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->eq('f.manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_PENDING)))
 			->orderBy('f.id', 'ASC');
 
 		$result = $qb->executeQuery();
@@ -981,20 +827,6 @@ class FaceMapper extends QBMapper {
 		$result->closeCursor();
 
 		return $rows;
-	}
-
-	/**
-	 * A marking whose search for a descriptor did not run yet. The markings
-	 * that ManualFaceDescriptorTask works on are the same the clustering has to
-	 * leave alone, so both take the condition from here and cannot disagree.
-	 *
-	 * @return \OCP\DB\QueryBuilder\ICompositeExpression
-	 */
-	private function pendingMarking(IQueryBuilder $qb, string $alias) {
-		return $qb->expr()->andX(
-			$qb->expr()->eq($alias . '.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
-			$qb->expr()->eq($alias . '.manual_state', $qb->createNamedParameter(Face::MANUAL_STATE_PENDING))
-		);
 	}
 
 	/**
@@ -1097,27 +929,6 @@ class FaceMapper extends QBMapper {
 				[Face::MANUAL_STATE_FAILED, Face::MANUAL_STATE_NO_FACE], IQueryBuilder::PARAM_STR_ARRAY)))
 			->executeStatement();
 		return $changed > 0;
-	}
-
-	/**
-	 * Carries what says a face was put there by hand over to another face,
-	 * which is what moving the faces to another model needs: the new face is
-	 * computed and inserted like one of the analysis.
-	 */
-	public function keepManual(int $faceId, ?string $manualState, ?bool $boxAdjusted): void {
-		$qb = $this->db->getQueryBuilder();
-		$qb->update($this->getTableName())
-			->set('is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL));
-		if ($this->hasManualStateColumn()) {
-			$qb->set('manual_state', is_null($manualState)
-				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
-				: $qb->createNamedParameter($manualState));
-			$qb->set('box_adjusted', is_null($boxAdjusted)
-				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
-				: $qb->createNamedParameter($boxAdjusted, IQueryBuilder::PARAM_BOOL));
-		}
-		$qb->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
 	}
 
 	/**

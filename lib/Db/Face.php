@@ -227,6 +227,63 @@ class Face extends Entity implements JsonSerializable {
 		return $face;
 	}
 
+	/**
+	 * A face the user drew on a photo. It carries no landmarks, no descriptor
+	 * and no confidence, because no model was involved in finding it, and it
+	 * waits for ManualFaceDescriptorTask to search the marked region for one:
+	 * the clustering leaves it alone until then, because it is pending.
+	 *
+	 * @param array{x: int, y: int, width: int, height: int} $box in pixels of the original image
+	 * @param int|null $clusterId the cluster of the person the user named, or
+	 * none to leave the face for the clustering to place
+	 */
+	public static function marked(int $imageId, array $box, ?int $clusterId = null): Face {
+		$face = new Face();
+		$face->image       = $imageId;
+		$face->cluster     = $clusterId;
+		$face->isGroupable = true;
+		$face->isManual    = true;
+		$face->manualState = self::MANUAL_STATE_PENDING;
+		$face->x           = $box['x'];
+		$face->y           = $box['y'];
+		$face->width       = $box['width'];
+		$face->height      = $box['height'];
+		$face->confidence  = 0.0;
+		$face->landmarks   = [];
+		$face->descriptor  = [];
+		$face->setCreationTime(new \DateTime());
+		return $face;
+	}
+
+	/**
+	 * A face that the search of a region the user marked found. Unlike a face
+	 * drawn by hand it comes out of a detection, so it has everything a face
+	 * of the analysis has, and never waits for anything. It is left without a
+	 * cluster and groupable, for the clustering to place it, and it is manual,
+	 * so that the analysis does not delete it.
+	 *
+	 * @param array{x: int, y: int, width: int, height: int, confidence: float, landmarks: array, descriptor: array} $detected
+	 * in pixels of the original image, see ManualFaceDetector::detect()
+	 */
+	public static function foundInRegion(int $imageId, array $detected): Face {
+		$face = new Face();
+		$face->image       = $imageId;
+		$face->cluster     = null;
+		$face->isGroupable = true;
+		$face->isManual    = true;
+		$face->manualState = self::MANUAL_STATE_FOUND;
+		$face->boxAdjusted = false;
+		$face->x           = $detected['x'];
+		$face->y           = $detected['y'];
+		$face->width       = $detected['width'];
+		$face->height      = $detected['height'];
+		$face->confidence  = $detected['confidence'];
+		$face->landmarks   = $detected['landmarks'];
+		$face->descriptor  = $detected['descriptor'];
+		$face->setCreationTime(new \DateTime());
+		return $face;
+	}
+
 	public function jsonSerialize() {
 		return [
 			'id' => $this->id,

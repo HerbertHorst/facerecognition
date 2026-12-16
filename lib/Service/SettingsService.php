@@ -158,10 +158,6 @@ class SettingsService {
 	const MANUAL_SEARCH_ENABLED_KEY = 'manual_search_enabled';
 	const DEFAULT_MANUAL_SEARCH_ENABLED = 'false';
 
-	/** User setting that says the markings that were a face already there have been merged into it, once */
-	const MANUAL_DUPLICATES_MERGED_KEY = 'manual_duplicates_merged';
-	const DEFAULT_MANUAL_DUPLICATES_MERGED = 'false';
-
 	/** User setting that indicate that need to recreate clusters */
 	const USER_RECREATE_CLUSTERS_KEY = 'recreate_clusters';
 	const DEFAULT_USER_RECREATE_CLUSTERS = 'false';
@@ -312,14 +308,6 @@ class SettingsService {
 
 	public function setManualSearchEnabled(bool $enabled): void {
 		$this->config->setAppValue(Application::APP_NAME, self::MANUAL_SEARCH_ENABLED_KEY, $enabled ? 'true' : 'false');
-	}
-
-	public function getManualDuplicatesMerged(string $userId): bool {
-		return $this->config->getUserValue($userId, Application::APP_NAME, self::MANUAL_DUPLICATES_MERGED_KEY, self::DEFAULT_MANUAL_DUPLICATES_MERGED) === 'true';
-	}
-
-	public function setManualDuplicatesMerged(string $userId): void {
-		$this->config->setUserValue($userId, Application::APP_NAME, self::MANUAL_DUPLICATES_MERGED_KEY, 'true');
 	}
 
 	public function getNeedRemoveStaleImages ($userId = null): bool {

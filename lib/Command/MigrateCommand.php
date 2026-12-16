@@ -269,18 +269,12 @@ class MigrateCommand extends Command {
 		// was. It is carried over as the marking it is, and waits for its
 		// search with the new model.
 		if ($oldFace->getIsManual() && in_array($oldFace->getManualState(), Face::MANUAL_STATES_WITHOUT_DESCRIPTOR, true)) {
-			$marking = new Face();
-			$marking->setImage($image->getId());
-			$marking->cluster = null;
-			$marking->setX((int) $oldFace->getX());
-			$marking->setY((int) $oldFace->getY());
-			$marking->setWidth((int) $oldFace->getWidth());
-			$marking->setHeight((int) $oldFace->getHeight());
-			$marking->setConfidence(0.0);
-			$marking->isGroupable = true;
-			$marking->manualState = Face::MANUAL_STATE_PENDING;
-			$marking->setCreationTime(new \DateTime());
-			$this->faceMapper->insertManualFace($marking);
+			$this->faceMapper->insertFace(Face::marked($image->getId(), [
+				'x' => (int) $oldFace->getX(),
+				'y' => (int) $oldFace->getY(),
+				'width' => (int) $oldFace->getWidth(),
+				'height' => (int) $oldFace->getHeight(),
+			]));
 			return;
 		}
 
@@ -292,13 +286,14 @@ class MigrateCommand extends Command {
 
 		// Convert the assoc array into an Face object and insert on database.
 		$face = Face::fromModel($image->getId(), $faceAssoc);
-		$face = $this->faceMapper->insertFace($face);
-
 		// What the user put there by hand stays theirs: without this the next
 		// analysis of the photo would replace it like any face of its own.
 		if ($oldFace->getIsManual()) {
-			$this->faceMapper->keepManual((int) $face->getId(), $oldFace->getManualState(), $oldFace->getBoxAdjusted());
+			$face->isManual    = true;
+			$face->manualState = $oldFace->getManualState();
+			$face->boxAdjusted = $oldFace->getBoxAdjusted();
 		}
+		$this->faceMapper->insertFace($face);
 	}
 
 	private function getImageFilePath(Image $image): ?string {

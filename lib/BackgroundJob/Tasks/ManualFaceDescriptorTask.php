@@ -22,14 +22,9 @@ namespace OCA\FaceRecognition\BackgroundJob\Tasks;
 
 use OCP\ITempManager;
 
-use OCA\FaceRecognition\BackgroundJob\FaceRecognitionBackgroundTask;
-use OCA\FaceRecognition\BackgroundJob\FaceRecognitionContext;
-
 use OCA\FaceRecognition\Db\FaceMapper;
 
 use OCA\FaceRecognition\Helper\FaceRect;
-use OCA\FaceRecognition\Helper\ManualFaceDetector;
-use OCA\FaceRecognition\Helper\UnusableRegionException;
 
 use OCA\FaceRecognition\Model\IModel;
 use OCA\FaceRecognition\Model\ModelManager;
@@ -50,25 +45,16 @@ use OCA\FaceRecognition\Service\SettingsService;
  * like any other face, minimums included. If that face is on the photo
  * already, found by the analysis or marked before, the marking is merged into
  * it instead (see ManualFaceService::mergeMarking()), so the user does not see
- * the same face twice. If no face can be detected on the
- * marked region, only in the margin around it, or none at all, the face is
- * simply excluded from clustering: it stays pinned
- * to its person, if it has one. No fallback descriptor is fabricated.
+ * the same face twice. If no face can be detected on the marked region, only
+ * in the margin around it, or none at all, the face is simply excluded from
+ * clustering: it stays pinned to its person, if it has one. No fallback
+ * descriptor is fabricated.
  *
- * Nothing that goes wrong here leaves the task: the background job treats any
- * exception of a task as fatal, and would stop the analysis and the clustering
- * of every user with it. A marking on a photo that cannot be read is recorded
- * as having no face. One whose search could not run for another reason, like
- * a model or a storage that does not answer, is recorded as failed, which is
- * shown as such and can be asked for again; neither is tried again on every
- * run. When several searches in a row fail that way the cause is not the
- * markings, and the rest of them is left waiting for the next run.
- *
- * The whole task only runs when the administrator switched the search of the
- * marked regions on. Without it a marking is an annotation on its photo, and
- * waits.
+ * A marking on a photo that cannot be read is recorded as having no face. One
+ * whose search could not run for another reason is recorded as failed, which
+ * is shown as such and can be asked for again (see ManualSearchTask).
  */
-class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
+class ManualFaceDescriptorTask extends ManualSearchTask {
 
 	/**
 	 * Extra context kept around the user rectangle before detection, as a
@@ -76,26 +62,8 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	 */
 	private const CROP_MARGIN = 0.4;
 
-	/**
-	 * Searches that may fail in a row, for a reason that is not the marking,
-	 * before the rest is left for the next run.
-	 */
-	private const MAX_FAILURES_IN_A_ROW = 3;
-
-	/** @var int Searches that failed since the last one that ran */
-	private $failuresInARow = 0;
-
 	/** @var FaceMapper */
 	private $faceMapper;
-
-	/** @var SettingsService */
-	private $settingsService;
-
-	/** @var ModelManager */
-	private $modelManager;
-
-	/** @var ManualFaceDetector */
-	private $detector;
 
 	/** @var ManualFaceService */
 	private $manualFaces;
@@ -107,13 +75,10 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	                            ITempManager      $tempManager,
 	                            ManualFaceService $manualFaces)
 	{
-		parent::__construct();
+		parent::__construct($fileService, $settingsService, $modelManager, $tempManager);
 
-		$this->faceMapper      = $faceMapper;
-		$this->settingsService = $settingsService;
-		$this->modelManager    = $modelManager;
-		$this->detector        = new ManualFaceDetector($fileService, $tempManager);
-		$this->manualFaces     = $manualFaces;
+		$this->faceMapper  = $faceMapper;
+		$this->manualFaces = $manualFaces;
 	}
 
 	/**
@@ -123,78 +88,21 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 		return "Compute descriptors for the faces marked by hand";
 	}
 
-	/**
-	 * @inheritdoc
-	 */
-	public function execute(FaceRecognitionContext $context) {
-		$this->setContext($context);
-
-		// A failure outside of a single marking, like opening the model or
-		// reading what is pending, costs this task and nothing else of the run.
-		try {
-			yield from $this->searchPendingMarkings();
-		} catch (\Throwable $e) {
-			$this->warn('The faces marked by hand could not be searched, they are left for the next run: ' . $e->getMessage());
-			$this->logDebug((string) $e);
-		}
-
-		return true;
+	protected function subject(): string {
+		return 'marking';
 	}
 
-	private function searchPendingMarkings(): \Generator {
-		if (!$this->settingsService->getManualSearchEnabled()) {
-			$this->log('The search of the regions marked by hand is switched off, the markings are left as they are');
-			return;
-		}
-
-		if (!$this->faceMapper->hasManualStateColumn()) {
-			$this->warn('Skipping the faces marked by hand: the database migration of the app did not run yet');
-			return;
-		}
-
-		$model = $this->modelManager->getCurrentModel();
-		if (is_null($model)) {
-			$this->log('No current model configured, skipping manual face descriptor extraction');
-			return;
-		}
-
-		$modelId = $this->settingsService->getCurrentFaceModel();
-
-		$opened = false;
-		foreach ($this->context->getEligibleUsers() as $userId) {
-			$this->mergeDuplicatesOnce($userId, $modelId);
-
-			$pending = $this->faceMapper->findManualFacesPendingDescriptor($userId, $modelId);
-			if (count($pending) === 0) {
-				continue;
-			}
-
-			// Only open the (expensive) model when there is actually work to do.
-			if (!$opened) {
-				$model->open();
-				$opened = true;
-			}
-
-			$this->log('Computing descriptors for ' . count($pending) . ' manual face(s) of user ' . $userId);
-			foreach ($pending as $row) {
-				$this->computeDescriptorForFace($model, $userId, $row);
-				yield;
-
-				if ($this->failuresInARow >= self::MAX_FAILURES_IN_A_ROW) {
-					$this->warn('The search failed for ' . $this->failuresInARow . ' markings in a row, so the cause is not the markings: the rest is left for the next run');
-					return;
-				}
-			}
-		}
+	protected function findPending(string $userId, int $modelId): array {
+		return $this->faceMapper->findManualFacesPendingDescriptor($userId, $modelId);
 	}
 
 	/**
-	 * Compute and store the descriptor for a single pending manual face, or
-	 * exclude it from clustering if no face is found. Never throws.
+	 * Computes and stores the descriptor of a marking, or excludes it from
+	 * clustering if no face is found.
 	 *
-	 * @param array<string, mixed> $row id, file, x, y, width, height
+	 * @param array<string, mixed> $row id, image, cluster, file, x, y, width, height
 	 */
-	private function computeDescriptorForFace(IModel $model, string $userId, array $row): void {
+	protected function search(IModel $model, string $userId, array $row): void {
 		$faceId = (int) $row['id'];
 		$drawn = [
 			'x'      => (int) $row['x'],
@@ -203,73 +111,51 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 			'height' => (int) $row['height'],
 		];
 
-		try {
-			$faces = $this->detector->detect($model, $userId, (int) $row['file'], $drawn,
-				(int) round($drawn['width'] * self::CROP_MARGIN),
-				(int) round($drawn['height'] * self::CROP_MARGIN),
-				min($drawn['width'], $drawn['height']));
+		$faces = $this->detector->detect($model, $userId, (int) $row['file'], $drawn,
+			(int) round($drawn['width'] * self::CROP_MARGIN),
+			(int) round($drawn['height'] * self::CROP_MARGIN),
+			min($drawn['width'], $drawn['height']));
 
-			// The search ran, whatever it found.
-			$this->failuresInARow = 0;
-
-			if (count($faces) === 0) {
-				$this->log('Manual face ' . $faceId . ': no face detected in the marked region, excluding it from clustering');
-				$this->giveUp($faceId);
-				return;
-			}
-
-			$best = self::pickMarkedFace($drawn, $faces);
-			if (is_null($best)) {
-				$this->log('Manual face ' . $faceId . ': the faces detected are all in the margin around the marked region, none on it, excluding it from clustering');
-				$this->giveUp($faceId);
-				return;
-			}
-			if (empty($best['descriptor'])) {
-				$this->log('Manual face ' . $faceId . ': the face detected in the marked region has no descriptor, excluding it from clustering');
-				$this->giveUp($faceId);
-				return;
-			}
-
-			// The box is replaced with the one the descriptor was actually
-			// computed from, so that what the frontend shows is what the
-			// clustering compares. The face picked touches the drawn box, but a
-			// loose or misplaced box may overlap it only a little; when the two
-			// do not overlap like two finds of the same face, the user is told
-			// the box moved.
-			$boxAdjusted = FaceRect::overlapPercent(ManualFaceDetector::edges($drawn), ManualFaceDetector::edges($best))
-				< FaceRect::SAME_FACE_MIN_OVERLAP;
-
-			if ($this->mergeIntoSameFace($userId, $row, $best)) {
-				return;
-			}
-
-			$this->faceMapper->setManualFaceDescriptor(
-				$faceId, $best['descriptor'],
-				$best['x'], $best['y'], $best['width'], $best['height'],
-				$best['confidence'], $boxAdjusted
-			);
-			$this->log('Manual face ' . $faceId . ': descriptor computed with a confidence of ' . $best['confidence']);
-		} catch (UnusableRegionException $e) {
-			// The photo or the region itself: searching again changes nothing.
-			$this->warn('Manual face ' . $faceId . ' on file ' . $row['file'] . ' of user ' . $userId . ': could not compute a descriptor (' . $e->getMessage() . '), excluding it from clustering');
-			$this->logDebug((string) $e);
-			$this->giveUp($faceId);
-		} catch (\Throwable $e) {
-			// Robustness: a single search that cannot run must never crash the
-			// job. It says nothing about the marking, so the marking is not
-			// recorded as having no face: it failed, and can be asked for again.
-			$this->failuresInARow++;
-			$this->warn('Manual face ' . $faceId . ' on file ' . $row['file'] . ' of user ' . $userId . ': the search could not run (' . $e->getMessage() . '), it is recorded as failed and can be asked for again');
-			$this->logDebug((string) $e);
-			$this->fail($faceId);
-		} finally {
-			// Clean up any temporary files (crop + external file copies).
-			try {
-				$this->detector->clean();
-			} catch (\Throwable $e) {
-				$this->warn('Manual face ' . $faceId . ': could not remove the temporary files (' . $e->getMessage() . ')');
-			}
+		$best = self::pickMarkedFace($drawn, $faces);
+		if (is_null($best) || empty($best['descriptor'])) {
+			$this->log('Marking ' . $faceId . ': ' . (count($faces) === 0
+				? 'no face detected in the marked region'
+				: 'the faces detected are in the margin around the marked region, or have no descriptor')
+				. ', excluding it from clustering');
+			$this->faceMapper->markManualFaceNotGroupable($faceId);
+			return;
 		}
+
+		if ($this->mergeIntoSameFace($userId, $row, $best)) {
+			return;
+		}
+
+		// The box is replaced with the one the descriptor was actually
+		// computed from, so that what the frontend shows is what the
+		// clustering compares. The face picked touches the drawn box, but a
+		// loose or misplaced box may overlap it only a little; when the two
+		// do not overlap like two finds of the same face, the user is told
+		// the box moved.
+		$boxAdjusted = FaceRect::overlapPercent(FaceRect::edges($drawn), FaceRect::edges($best))
+			< FaceRect::SAME_FACE_MIN_OVERLAP;
+
+		$this->faceMapper->setManualFaceDescriptor(
+			$faceId, $best['descriptor'],
+			$best['x'], $best['y'], $best['width'], $best['height'],
+			$best['confidence'], $boxAdjusted
+		);
+		$this->log('Marking ' . $faceId . ': descriptor computed with a confidence of ' . $best['confidence']);
+	}
+
+	/**
+	 * A photo that cannot be read has no face to find either.
+	 */
+	protected function recordUnusable(array $row, string $reason): void {
+		$this->faceMapper->markManualFaceNotGroupable((int) $row['id']);
+	}
+
+	protected function recordFailure(array $row): void {
+		$this->faceMapper->markManualFaceFailed((int) $row['id']);
 	}
 
 	/**
@@ -283,6 +169,7 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	 * @return bool whether the marking was merged, and is gone
 	 */
 	private function mergeIntoSameFace(string $userId, array $row, array $found): bool {
+		$markingId = (int) $row['id'];
 		$markingCluster = is_null($row['cluster']) ? null : (int) $row['cluster'];
 		if ($this->manualFaces->isIgnored($userId, $markingCluster)) {
 			return false;
@@ -290,7 +177,6 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 
 		// The marking itself is not one of the faces it could be: one that is
 		// searched again is still where its last search put it.
-		$markingId = (int) $row['id'];
 		$others = array_filter($this->faceMapper->findComparableFacesOfImage((int) $row['image']),
 			function ($face) use ($markingId): bool {
 				return (int) $face->getId() !== $markingId;
@@ -301,59 +187,10 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 			return false;
 		}
 
-		$tookName = $this->manualFaces->mergeMarking($userId, (int) $row['id'], $markingCluster, $same);
-		$this->log('Manual face ' . $row['id'] . ': the face it marks is face ' . $same->getId() . ', which was on the photo already; the marking is merged into it'
+		$tookName = $this->manualFaces->mergeMarking($userId, $markingId, $markingCluster, $same);
+		$this->log('Marking ' . $markingId . ': the face it marks is face ' . $same->getId() . ', which was on the photo already; the marking is merged into it'
 			. ($tookName ? ', and that face takes its name' : ''));
 		return true;
-	}
-
-	/**
-	 * Merges, once for each user, the markings that were searched before the
-	 * search merged them and turned out to be a face already on the photo. A
-	 * failure is logged, and it is tried again on the next run.
-	 */
-	private function mergeDuplicatesOnce(string $userId, int $modelId): void {
-		if ($this->settingsService->getManualDuplicatesMerged($userId)) {
-			return;
-		}
-		try {
-			$merged = $this->manualFaces->mergeFoundMarkings($userId, $modelId);
-			$this->settingsService->setManualDuplicatesMerged($userId);
-			if ($merged > 0) {
-				$this->log('Merged ' . $merged . ' marking(s) of user ' . $userId . ' into the face that was on the photo already');
-			}
-		} catch (\Throwable $e) {
-			$this->warn('The markings of user ' . $userId . ' that are a face already on the photo could not be merged, they are left for the next run: ' . $e->getMessage());
-			$this->logDebug((string) $e);
-		}
-	}
-
-	/**
-	 * Records that the search found nothing in the marked region, so that the
-	 * face is not taken again on every run. If even that fails, it is left
-	 * pending for the next one, and the other faces are still searched.
-	 */
-	private function giveUp(int $faceId): void {
-		try {
-			$this->faceMapper->markManualFaceNotGroupable($faceId);
-		} catch (\Throwable $e) {
-			$this->warn('Manual face ' . $faceId . ': could not record that it has no face either (' . $e->getMessage() . '), it is left for the next run');
-			$this->logDebug((string) $e);
-		}
-	}
-
-	/**
-	 * Records that the search of the marking could not run, so that it is not
-	 * taken again on every run, and the user can see it and ask for it again.
-	 * If even that fails, it is left pending for the next run.
-	 */
-	private function fail(int $faceId): void {
-		try {
-			$this->faceMapper->markManualFaceFailed($faceId);
-		} catch (\Throwable $e) {
-			$this->warn('Manual face ' . $faceId . ': could not record that its search failed either (' . $e->getMessage() . '), it is left for the next run');
-			$this->logDebug((string) $e);
-		}
 	}
 
 	/**
@@ -369,28 +206,16 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	 * @return array<string, mixed>|null the marked face, or null if none is on the drawn box
 	 */
 	public static function pickMarkedFace(array $drawn, array $faces): ?array {
-		$drawnEdges = ManualFaceDetector::edges($drawn);
+		$drawnEdges = FaceRect::edges($drawn);
 		$best = null;
 		$bestOverlap = 0.0;
 		foreach ($faces as $face) {
-			$overlap = FaceRect::overlapPercent($drawnEdges, ManualFaceDetector::edges($face));
+			$overlap = FaceRect::overlapPercent($drawnEdges, FaceRect::edges($face));
 			if ($overlap > $bestOverlap) {
 				$bestOverlap = $overlap;
 				$best = $face;
 			}
 		}
 		return $best;
-	}
-
-	private function log(string $message): void {
-		$this->logInfo(ManualFaceDetector::LOG_PREFIX . $message);
-	}
-
-	/**
-	 * What went wrong, as a warning: in the Nextcloud log at its default level
-	 * when the job runs from cron, where the info lines are not.
-	 */
-	private function warn(string $message): void {
-		$this->logWarning(ManualFaceDetector::LOG_PREFIX . $message);
 	}
 }

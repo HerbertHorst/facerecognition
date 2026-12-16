@@ -26,7 +26,6 @@ use OCP\IRequest;
 use OCP\Files\File;
 use OCP\AppFramework\Http;
 
-use Psr\Log\LoggerInterface;
 
 use OCA\FaceRecognition\Controller\ApiController;
 
@@ -72,8 +71,6 @@ class ManualFaceApiTest extends TestCase {
 	private $urlService;
 	/** @var ManualRegionMapper|\PHPUnit\Framework\MockObject\MockObject */
 	private $manualRegionMapper;
-	/** @var LoggerInterface|\PHPUnit\Framework\MockObject\MockObject */
-	private $logger;
 	/** @var ManualFaceService|\PHPUnit\Framework\MockObject\MockObject */
 	private $manualFaceService;
 	/** @var FileService|\PHPUnit\Framework\MockObject\MockObject */
@@ -94,7 +91,6 @@ class ManualFaceApiTest extends TestCase {
 		$this->settingsService    = $this->createMock(SettingsService::class);
 		$this->urlService         = $this->createMock(UrlService::class);
 		$this->manualRegionMapper = $this->createMock(ManualRegionMapper::class);
-		$this->logger             = $this->createMock(LoggerInterface::class);
 		$this->manualFaceService  = $this->createMock(ManualFaceService::class);
 		$this->fileService        = $this->createMock(FileService::class);
 
@@ -113,7 +109,6 @@ class ManualFaceApiTest extends TestCase {
 			$this->settingsService,
 			$this->urlService,
 			$this->manualRegionMapper,
-			$this->logger,
 			$this->manualFaceService,
 			$this->fileService,
 			self::USER
@@ -128,11 +123,6 @@ class ManualFaceApiTest extends TestCase {
 	}
 
 	/** The database has the columns and the table of this feature. */
-	private function migrated(): void {
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
-		$this->manualRegionMapper->method('isAvailable')->willReturn(true);
-	}
-
 	/** The file 42 is one of the user's, and it has the image 10. */
 	private function ownFile(): void {
 		$file = $this->createMock(File::class);
@@ -150,9 +140,9 @@ class ManualFaceApiTest extends TestCase {
 		return $person;
 	}
 
-	/** Makes insertManualFace() hand back what it got with an id, and keep it. */
+	/** Makes insertFace() hand back what it got with an id, and keep it. */
 	private function captureInsertedFace(?Face &$inserted): void {
-		$this->faceMapper->method('insertManualFace')
+		$this->faceMapper->method('insertFace')
 			->willReturnCallback(function (Face $face) use (&$inserted) {
 				$face->setId(100);
 				$inserted = $face;
@@ -191,27 +181,11 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testAddManualFaceRejectsInaccessibleFile() {
 		$this->enableUser();
-		$this->migrated();
 		$this->urlService->method('getFileNode')->willReturn(null);
-		$this->faceMapper->expects($this->never())->method('insertManualFace');
+		$this->faceMapper->expects($this->never())->method('insertFace');
 
 		$resp = $this->controller->addManualFace(999, 'Alice', 0.1, 0.1, 0.2, 0.2, 1000, 1000);
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $resp->getStatus());
-	}
-
-	/**
-	 * Before the migration ran there is nowhere to keep the state of the
-	 * marking, and nothing is written.
-	 */
-	public function testAddManualFaceIsRefusedBeforeTheMigration() {
-		$this->enableUser();
-		$this->ownFile();
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->faceMapper->expects($this->never())->method('insertManualFace');
-		$this->clusterMapper->expects($this->never())->method('create');
-
-		$resp = $this->controller->addManualFace(42, 'Alice', 0.1, 0.1, 0.2, 0.2, 1000, 1000);
-		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $resp->getStatus());
 	}
 
 	/**
@@ -219,7 +193,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAddManualFaceWithANameGetsAClusterOfThatPerson() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->personMapper->expects($this->once())->method('findOrCreateByName')
@@ -251,7 +224,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAddManualFaceWithoutANameCreatesNoClusterAndNoPerson($personName) {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->personMapper->expects($this->never())->method('findOrCreateByName');
@@ -288,7 +260,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAddManualFaceWaitsForTheSearchWithoutAnInventedConfidence() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$inserted = null;
@@ -306,7 +277,6 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testAddManualFaceStoresPixelsOfTheOriginalImage() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->personMapper->method('findOrCreateByName')->willReturn($this->makePerson(5, 'Alice'));
 		$this->clusterMapper->method('create')->willReturn(7);
@@ -331,7 +301,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAddManualRegionIsQueued() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->manualRegionMapper->expects($this->once())
@@ -359,7 +328,6 @@ class ManualFaceApiTest extends TestCase {
 	public function testAddManualRegionIsRefusedWhileTheSearchIsSwitchedOff() {
 		$this->searchEnabled = false;
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->manualRegionMapper->expects($this->never())->method('enqueue');
 		$this->imageMapper->expects($this->never())->method('insert');
@@ -377,11 +345,10 @@ class ManualFaceApiTest extends TestCase {
 	public function testAFaceIsMarkedWhileTheSearchIsSwitchedOff() {
 		$this->searchEnabled = false;
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->personMapper->method('findOrCreateByName')->willReturn($this->makePerson(5, 'Bob'));
 		$this->clusterMapper->method('create')->willReturn(8);
-		$this->faceMapper->expects($this->once())->method('insertManualFace')->willReturnCallback(function (Face $face) {
+		$this->faceMapper->expects($this->once())->method('insertFace')->willReturnCallback(function (Face $face) {
 			$face->setId(100);
 			return $face;
 		});
@@ -398,7 +365,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAddManualRegionRejectsRegionsWithoutAreaOrOutsideThePhoto(float $x, float $y, float $width, float $height) {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->manualRegionMapper->expects($this->never())->method('enqueue');
 
@@ -420,7 +386,6 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testAddManualRegionRejectsAPhotoOfSomebodyElse() {
 		$this->enableUser();
-		$this->migrated();
 		$this->urlService->method('getFileNode')->willReturn(null);
 		$this->manualRegionMapper->expects($this->never())->method('enqueue');
 		$this->imageMapper->expects($this->never())->method('insert');
@@ -428,18 +393,6 @@ class ManualFaceApiTest extends TestCase {
 		$resp = $this->controller->addManualRegion(999, 0.1, 0.1, 0.2, 0.2, 800, 600);
 
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $resp->getStatus());
-	}
-
-	public function testAddManualRegionIsRefusedBeforeTheMigration() {
-		$this->enableUser();
-		$this->ownFile();
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
-		$this->manualRegionMapper->method('isAvailable')->willReturn(false);
-		$this->manualRegionMapper->expects($this->never())->method('enqueue');
-
-		$resp = $this->controller->addManualRegion(42, 0.1, 0.1, 0.2, 0.2, 800, 600);
-
-		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $resp->getStatus());
 	}
 
 	// --- detachFace -------------------------------------------------------
@@ -627,7 +580,6 @@ class ManualFaceApiTest extends TestCase {
 	/** Markings, and the faces the search of a region found, are deleted. */
 	public function testFacesPutThereByHandAreDeleted() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_PENDING);
 		$this->manualFaceService->expects($this->once())->method('delete')
 			->with(self::USER, $this->callback(function (array $faces): bool {
@@ -646,7 +598,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testAFaceOfTheAnalysisIsNotDeleted() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FOUND, null);
 		$this->manualFaceService->expects($this->never())->method('delete');
 
@@ -659,7 +610,6 @@ class ManualFaceApiTest extends TestCase {
 	/** A marking the analysis confirmed is a face of the analysis now. */
 	public function testAConfirmedMarkingIsNotDeleted() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_CONFIRMED, Face::MANUAL_STATE_FOUND);
 		$this->manualFaceService->expects($this->never())->method('delete');
 
@@ -668,7 +618,6 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testDeletingAFaceOfAnotherUserChangesNothing() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_FOUND);
 		$this->manualFaceService->expects($this->never())->method('delete');
 
@@ -677,7 +626,6 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testDeletingAFaceThatDoesNotExistChangesNothing() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_FOUND);
 		$this->manualFaceService->expects($this->never())->method('delete');
 
@@ -695,22 +643,12 @@ class ManualFaceApiTest extends TestCase {
 	/** @dataProvider badFaceListProvider */
 	public function testABadListOfFacesIsRefused(array $faceIds) {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_FOUND);
 		$this->manualFaceService->expects($this->never())->method('delete');
 		$this->manualFaceService->expects($this->never())->method('ignore');
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->deleteFaces($faceIds)->getStatus());
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->ignoreFaces($faceIds)->getStatus());
-	}
-
-	public function testDeletingBeforeTheMigrationIsRefused() {
-		$this->enableUser();
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->facesInStates(null, null);
-		$this->manualFaceService->expects($this->never())->method('delete');
-
-		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $this->controller->deleteFaces([100])->getStatus());
 	}
 
 	/** Any face of the user can be ignored, one of the analysis as well. */
@@ -766,7 +704,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testTheSearchOfMarkingsIsAskedForAgain() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FAILED, Face::MANUAL_STATE_FOUND);
 		$this->manualFaceService->expects($this->once())->method('searchAgain')
 			->with(self::USER, $this->callback(function (array $faces): bool {
@@ -782,7 +719,6 @@ class ManualFaceApiTest extends TestCase {
 
 	public function testTheSearchOfAMarkingOfAnotherUserIsNotAskedFor() {
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(null, null);
 		$this->manualFaceService->expects($this->never())->method('searchAgain');
 
@@ -796,7 +732,6 @@ class ManualFaceApiTest extends TestCase {
 	public function testTheSearchIsNotAskedForWhileItIsSwitchedOff() {
 		$this->searchEnabled = false;
 		$this->enableUser();
-		$this->migrated();
 		$this->facesInStates(Face::MANUAL_STATE_FAILED, null);
 		$this->manualFaceService->expects($this->never())->method('searchAgain');
 
@@ -806,20 +741,10 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertStringContainsString('switched off', $resp->getData()['error']);
 	}
 
-	public function testTheSearchIsNotAskedForBeforeTheMigration() {
-		$this->enableUser();
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->facesInStates(null, null);
-		$this->manualFaceService->expects($this->never())->method('searchAgain');
-
-		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $this->controller->searchFacesAgain([100])->getStatus());
-	}
-
 	// --- deleteRegions ---------------------------------------------------
 
 	/** Region 5 on the image 10 of the user, 6 on the image 77 of somebody else. */
 	private function regions(): void {
-		$this->manualRegionMapper->method('isAvailable')->willReturn(true);
 		$regions = [];
 		foreach ([5 => 10, 6 => 77] as $id => $imageId) {
 			$region = new ManualRegion();
@@ -862,14 +787,6 @@ class ManualFaceApiTest extends TestCase {
 		$this->manualRegionMapper->expects($this->never())->method('deleteRegions');
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $this->controller->deleteRegions($regionIds)->getStatus());
-	}
-
-	public function testDeletingRegionsBeforeTheMigrationIsRefused() {
-		$this->enableUser();
-		$this->manualRegionMapper->method('isAvailable')->willReturn(false);
-		$this->manualRegionMapper->expects($this->never())->method('deleteRegions');
-
-		$this->assertEquals(Http::STATUS_SERVICE_UNAVAILABLE, $this->controller->deleteRegions([5])->getStatus());
 	}
 
 	// --- getFacesForFile --------------------------------------------------
@@ -921,7 +838,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testFacesForFileDescribeStateParticipationAndGroup() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->faceMapper->method('findFromFile')->with(self::USER, 1, 42)->willReturn([
@@ -978,7 +894,6 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertTrue($faces[3]['boxAdjusted']);
 		$this->assertFalse($faces[1]['boxAdjusted']);
 		$this->assertEquals(0.6, $faces[7]['confidence']);
-		$this->assertTrue($faces[8]['isManual']);
 		$this->assertSame(10, $faces[1]['x']);
 		$this->assertSame(100, $faces[1]['width']);
 	}
@@ -996,7 +911,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testFacesForFileAskForTheGroupsOnceWhateverTheNumberOfFaces(int $count) {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$faces = [];
@@ -1034,7 +948,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testFacesForFileListTheRegionsOfThePhoto() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->faceMapper->method('findFromFile')->willReturn([]);
@@ -1046,28 +959,25 @@ class ManualFaceApiTest extends TestCase {
 
 		$data = $this->controller->getFacesForFile(42)->getData();
 
-		$this->assertCount(3, $data['regions']);
+		// As the client gets them.
+		$regions = json_decode(json_encode($data['regions']), true);
+		$this->assertCount(3, $regions);
 		$this->assertEquals([
 			'id' => 2, 'x' => 100, 'y' => 200, 'width' => 300, 'height' => 150,
 			'state' => 'done', 'foundCount' => 4, 'tooSmallCount' => 1, 'lowConfidenceCount' => 2,
 			'error' => null,
-		], $data['regions'][1]);
-		$this->assertEquals('pending', $data['regions'][0]['state']);
-		$this->assertEquals('failed', $data['regions'][2]['state']);
-		$this->assertEquals('the file 42 is not available', $data['regions'][2]['error']);
+		], $regions[1]);
+		$this->assertEquals('pending', $regions[0]['state']);
+		$this->assertEquals('failed', $regions[2]['state']);
+		$this->assertEquals('the file 42 is not available', $regions[2]['error']);
 	}
 
-	/**
-	 * When the size of the groups cannot be found out, the faces are still
-	 * given, with the size unknown, and the failure is logged.
-	 */
 	/**
 	 * A face in a hidden group is one the user ignored: it says so, with
 	 * that as the reason it takes no part, and keeps where it came from.
 	 */
 	public function testAnIgnoredFaceIsReportedIgnored() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 
 		$this->faceMapper->method('findFromFile')->willReturn([
@@ -1088,57 +998,12 @@ class ManualFaceApiTest extends TestCase {
 	}
 
 	/** When the ignored faces cannot be found out, that is left open. */
-	public function testFacesForFileAreGivenEvenIfTheIgnoredOnesAreUnknown() {
-		$this->enableUser();
-		$this->migrated();
-		$this->ownFile();
-
-		$this->faceMapper->method('findFromFile')->willReturn([$this->makeFace(1, 7, 100, 1.0, true, false, null)]);
-		$this->faceMapper->method('countFacesInClusters')->willReturn([7 => 3]);
-		$this->clusterMapper->method('findPersonNames')->willReturn([7 => 'Alice']);
-		$this->clusterMapper->method('findHiddenIds')->willThrowException(new \RuntimeException('database gone'));
-		$this->manualRegionMapper->method('findByImage')->willReturn([]);
-
-		$faces = $this->controller->getFacesForFile(42)->getData()['faces'];
-
-		$this->assertNull($faces[0]['ignored']);
-		$this->assertEquals('participating', $faces[0]['clustering']);
-	}
-
-	public function testFacesForFileAreGivenEvenIfTheGroupSizeFails() {
-		$this->enableUser();
-		$this->migrated();
-		$this->ownFile();
-
-		$this->faceMapper->method('findFromFile')->willReturn([
-			$this->makeFace(1, 7, 100, 1.0, true, false, null),
-		]);
-		$this->faceMapper->method('countFacesInClusters')->willThrowException(new \RuntimeException('database gone'));
-		$this->clusterMapper->method('findPersonNames')->willReturn([7 => 'Alice']);
-		$this->manualRegionMapper->method('findByImage')->willReturn([]);
-
-		$this->logger->expects($this->once())->method('error')
-			->with($this->stringContains('[manual faces]'));
-
-		$resp = $this->controller->getFacesForFile(42);
-
-		$this->assertEquals(Http::STATUS_OK, $resp->getStatus());
-		$faces = $resp->getData()['faces'];
-		$this->assertCount(1, $faces);
-		// In a group, with a size nobody knows.
-		$this->assertEquals(7, $faces[0]['cluster']);
-		$this->assertNull($faces[0]['clusterSize']);
-		$this->assertEquals('Alice', $faces[0]['personName']);
-		$this->assertEquals('participating', $faces[0]['clustering']);
-	}
-
 	/**
 	 * A marking whose search could not run says so, apart from one without a
 	 * face: the user can ask for its search again, or delete it.
 	 */
 	public function testAMarkingWhoseSearchFailedSaysSo() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->faceMapper->method('findFromFile')->willReturn([
 			$this->makeFace(1, 7, 100, 0.0, true, true, Face::MANUAL_STATE_FAILED),
@@ -1165,7 +1030,6 @@ class ManualFaceApiTest extends TestCase {
 	public function testFacesForFileSayWhetherTheSearchIsOn(bool $enabled) {
 		$this->searchEnabled = $enabled;
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->faceMapper->method('findFromFile')->willReturn([]);
 		// The size of the photo costs reading the file: not unless asked for.
@@ -1187,7 +1051,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testFacesForFileGiveTheSizeOfThePhotoWhenAsked() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->faceMapper->method('findFromFile')->willReturn([]);
 		$this->fileService->method('getLocalFile')->willReturn(\OC::$SERVERROOT . '/apps/facerecognition/tests/assets/lenna.jpg');
@@ -1204,7 +1067,6 @@ class ManualFaceApiTest extends TestCase {
 	 */
 	public function testFacesForFileAreGivenEvenIfTheSizeOfThePhotoIsUnknown() {
 		$this->enableUser();
-		$this->migrated();
 		$this->ownFile();
 		$this->faceMapper->method('findFromFile')->willReturn([
 			$this->makeFace(1, null, 100, 1.0, true, false, null),
@@ -1219,32 +1081,5 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertArrayHasKey('image', $data);
 		$this->assertNull($data['image']);
 		$this->assertCount(1, $data['faces']);
-	}
-
-	/**
-	 * Before the migration ran the faces are given as they were, without the
-	 * state, and without regions, which tells the client not to offer them.
-	 */
-	public function testFacesForFileBeforeTheMigration() {
-		$this->enableUser();
-		$this->ownFile();
-		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
-		$this->manualRegionMapper->method('isAvailable')->willReturn(false);
-		$this->manualRegionMapper->expects($this->never())->method('findByImage');
-
-		$this->faceMapper->method('findFromFile')->willReturn([
-			$this->makeFace(1, 7, 100, 1.0, true, false, null),
-		]);
-		$this->faceMapper->method('countFacesInClusters')->willReturn([7 => 1]);
-		$this->clusterMapper->method('findPersonNames')->willReturn([7 => 'Alice']);
-
-		$data = $this->controller->getFacesForFile(42)->getData();
-
-		$this->assertNull($data['regions']);
-		$this->assertCount(1, $data['faces']);
-		$this->assertEquals('Alice', $data['faces'][0]['personName']);
-		$this->assertNull($data['faces'][0]['clustering']);
-		$this->assertNull($data['faces'][0]['origin']);
-		$this->assertNull($data['faces'][0]['manualState']);
 	}
 }

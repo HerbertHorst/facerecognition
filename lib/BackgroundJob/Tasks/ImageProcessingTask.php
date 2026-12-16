@@ -86,9 +86,6 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	/** @var int|null $maxImageAreaCached Maximum image area (cached, so it is not recalculated for each image) */
 	private $maxImageAreaCached;
 
-	/** @var bool Whether the faces marked by hand can be told apart in this run */
-	private $manualFacesKnown = false;
-
 
 	/**
 	 * @param ImageMapper $imageMapper Image mapper
@@ -175,11 +172,6 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 		$this->model->open();
 
 		$refined = !$this->context->isRunningInFastMode();
-
-		$this->manualFacesKnown = $this->faceMapper->hasManualStateColumn();
-		if (!$this->manualFacesKnown) {
-			$this->logWarning(ManualFaceDetector::LOG_PREFIX . 'The faces marked by hand have no state yet, since the database migration of the app did not run: the found faces are not matched with them');
-		}
 		$images = $context->propertyBag['images'];
 		foreach($images as $image) {
 			yield;
@@ -419,115 +411,26 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	}
 
 	/**
-	 * Carries the cluster of the old faces of the image to the new ones, so that
-	 * the refinement pass does not lose the person that the user named.
+	 * Matches the faces the analysis found with the faces the image already
+	 * has, and gives back the ones that are left to insert. The faces of both
+	 * are stored in the coordinates of the original image, so a new face that
+	 * overlaps an old one is the same face.
 	 *
-	 * The faces of both passes are stored in the coordinates of the original
-	 * image, so a new face that overlaps an old one is the same face of the same
-	 * person, and it keeps the cluster, and with it the person.
-	 */
-	private function inheritClusters(Image $image, array $faces): void {
-		$oldFaces = $this->faceMapper->findByImage($image->getId());
-		if (count($oldFaces) === 0) {
-			return;
-		}
-
-		$old = [];
-		foreach ($oldFaces as $oldFace) {
-			$old[] = [
-				'left' => $oldFace->getX(),
-				'right' => $oldFace->getX() + $oldFace->getWidth(),
-				'top' => $oldFace->getY(),
-				'bottom' => $oldFace->getY() + $oldFace->getHeight(),
-				'cluster' => $oldFace->getCluster(),
-				'is_groupable' => $oldFace->getIsGroupable(),
-			];
-		}
-
-		$new = [];
-		foreach ($faces as $face) {
-			$new[] = [
-				'left' => $face->getX(),
-				'right' => $face->getX() + $face->getWidth(),
-				'top' => $face->getY(),
-				'bottom' => $face->getY() + $face->getHeight(),
-			];
-		}
-
-		$assigned = FaceRect::matchClusters($new, $old);
-		foreach ($assigned as $newIndex => $inheritance) {
-			if (is_null($inheritance['cluster'])) {
-				// The old face was not clustered yet: nothing to inherit.
-				continue;
-			}
-			$faces[$newIndex]->setCluster($inheritance['cluster']);
-			if (!$inheritance['is_groupable']) {
-				// The old face was a face the user detached: the new one keeps
-				// its cluster and stays non-groupable, so that the clustering
-				// does not put it back where the user took it out of.
-				$faces[$newIndex]->setIsGroupable(false);
-			}
-		}
-	}
-
-	/**
-	 * What the faces the analysis found do to the faces the image already has,
-	 * and which of them are left to insert.
+	 * A face of the analysis found again by the refinement pass keeps its
+	 * cluster, and with it the person the user named. If the old face was one
+	 * the user detached, the new one stays non-groupable as well, so that the
+	 * clustering does not put it back where the user took it out of.
 	 *
 	 * The faces the user put there, which are the ones marked by hand, the
 	 * ones found in a region the user marked and the ones moved to another
 	 * person, are not replaced by imageProcessed(). When the analysis finds
-	 * one of them by itself, there would be two faces in the same place, so
+	 * one of them by itself there would be two faces in the same place, so
 	 * the analysis wins instead: what it found is written into the row of the
-	 * face the user put there (see resolveManualFaces()).
-	 *
-	 * This sits in the path of every photo, so nothing of it may keep a photo
-	 * from being processed. If it fails, the photo is processed as it was
-	 * before this existed: two faces in the same place are better than a photo
-	 * that records an error, since such a photo is not analyzed again until
-	 * the user resets the errors.
-	 *
-	 * That is also why the faces put there by hand are written before the
-	 * photo and not after it: a failure here can still fall back, while one
-	 * after imageProcessed() could not undo what it did. The other way round,
-	 * a failure of imageProcessed() after the takeover is the usual failure of
-	 * a photo: it records the error, keeps its other faces, and is analyzed
-	 * again once the errors are reset, which takes the same faces over again.
-	 *
-	 * @param Face[] $faces Faces the analysis found
-	 *
-	 * @return Face[] Faces to insert
-	 */
-	private function reconcileWithOldFaces(Image $image, array $faces, bool $refined): array {
-		if ($this->manualFacesKnown) {
-			try {
-				return $this->resolveManualFaces($image, $faces, $refined);
-			} catch (\Throwable $e) {
-				$this->logWarning(ManualFaceDetector::LOG_PREFIX . 'Image ' . $image->getId() . ': the found faces could not be matched with the ones put there by hand (' . $e->getMessage() . '), processing it as before');
-				$this->logDebug((string) $e);
-			}
-		}
-
-		if ($refined) {
-			$this->inheritClusters($image, $faces);
-		}
-		return $faces;
-	}
-
-	/**
-	 * Matches the faces the analysis found with the old faces of the image, in
-	 * one go, and decides for each match.
-	 *
-	 * A face of the analysis found again keeps its cluster in the refinement,
-	 * as inheritClusters() does, and is inserted.
-	 *
-	 * A face the user put there is overwritten with what the analysis found,
-	 * which keeps its id, its cluster and its protection from being replaced.
-	 * A marking records that the analysis confirmed it, and if its own search
-	 * had found no face, it gets back into the clustering: the analysis found
-	 * one. A face the user took out of its group stays out of the clustering,
-	 * marking or not: that is a decision of the user, and nothing the analysis
-	 * finds changes it.
+	 * face the user put there, which keeps its id, its cluster and its
+	 * protection from being replaced. A marking records that the analysis
+	 * confirmed it, and if its own search had found no face, it gets back
+	 * into the clustering: the analysis found one. A face the user took out
+	 * of its group stays out of the clustering, marking or not.
 	 *
 	 * Only the refinement overwrites. The fast pass works on a deliberately
 	 * small image, and its descriptor must not replace one computed on a
@@ -539,7 +442,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	 *
 	 * @return Face[] Faces to insert
 	 */
-	private function resolveManualFaces(Image $image, array $faces, bool $refined): array {
+	private function reconcileWithOldFaces(Image $image, array $faces, bool $refined): array {
 		$manualFaces = [];
 		foreach ($this->faceMapper->findManualFacesOfImage($image->getId()) as $manualFace) {
 			$manualFaces[$manualFace->getId()] = $manualFace;
@@ -552,12 +455,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 
 		$old = [];
 		foreach ($oldFaces as $oldFace) {
-			$old[] = ManualFaceDetector::edges([
-				'x' => $oldFace->getX(),
-				'y' => $oldFace->getY(),
-				'width' => $oldFace->getWidth(),
-				'height' => $oldFace->getHeight(),
-			]) + [
+			$old[] = FaceRect::edgesOf($oldFace) + [
 				'id' => $oldFace->getId(),
 				'cluster' => $oldFace->getCluster(),
 				'is_groupable' => $oldFace->getIsGroupable(),
@@ -566,12 +464,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 
 		$new = [];
 		foreach ($faces as $index => $face) {
-			$new[$index] = ManualFaceDetector::edges([
-				'x' => $face->getX(),
-				'y' => $face->getY(),
-				'width' => $face->getWidth(),
-				'height' => $face->getHeight(),
-			]);
+			$new[$index] = FaceRect::edgesOf($face);
 		}
 
 		$matches = FaceRect::matchClusters($new, $old);
@@ -609,16 +502,17 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 				continue;
 			}
 
-			if ($refined && !is_null($match['cluster'])) {
+			if (!is_null($match['cluster'])) {
 				$face->setCluster($match['cluster']);
 				if (!$match['is_groupable']) {
-					// The old face was a face the user detached: see inheritClusters().
 					$face->setIsGroupable(false);
 				}
 			}
 			$insert[] = $face;
 		}
 
+		// Before imageProcessed() replaces the other faces: a failure here
+		// leaves the image as it was, to be analyzed again.
 		$this->faceMapper->overwriteWithAnalysis($overwrites);
 		if (count($overwrites) > 0) {
 			$this->logInfo(ManualFaceDetector::LOG_PREFIX . 'Image ' . $image->getId() . ': the analysis found ' . count($overwrites) . ' face(s) put there by hand, and took them over');

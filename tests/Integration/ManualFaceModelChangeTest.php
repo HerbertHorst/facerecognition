@@ -75,11 +75,12 @@ class ManualFaceModelChangeTest extends ManualFaceIntegrationTestCase {
 			'landmarks' => [],
 			'descriptor' => self::descriptor(0.0),
 		]);
-		$face = $faceMapper->insertFace($face);
 		if ($manual) {
-			$faceMapper->keepManual($face->getId(), $state, is_null($state) ? null : false);
+			$face->isManual = true;
+			$face->manualState = $state;
+			$face->boxAdjusted = is_null($state) ? null : false;
 		}
-		return $face;
+		return $faceMapper->insertFace($face);
 	}
 
 	/** @return array<int, array> the rows of the faces of the file in the current model, by their x */

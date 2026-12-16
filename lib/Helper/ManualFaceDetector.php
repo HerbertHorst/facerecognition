@@ -248,22 +248,6 @@ class ManualFaceDetector {
 	}
 
 	/**
-	 * A box as the edges FaceRect compares.
-	 *
-	 * @param array{x: int, y: int, width: int, height: int} $rect
-	 *
-	 * @return array{left: int, right: int, top: int, bottom: int}
-	 */
-	public static function edges(array $rect): array {
-		return [
-			'left' => (int) $rect['x'],
-			'right' => (int) $rect['x'] + (int) $rect['width'],
-			'top' => (int) $rect['y'],
-			'bottom' => (int) $rect['y'] + (int) $rect['height'],
-		];
-	}
-
-	/**
 	 * Crop the region (plus the margin) from the original image and save it to
 	 * a temporary file. Coordinates are original-image pixels in the oriented
 	 * frame, so the image is orientation-fixed before cropping.

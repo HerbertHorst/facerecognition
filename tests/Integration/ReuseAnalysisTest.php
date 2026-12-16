@@ -135,18 +135,9 @@ class ReuseAnalysisTest extends IntegrationTestCase {
 		$states = [Face::MANUAL_STATE_PENDING, Face::MANUAL_STATE_NO_FACE, Face::MANUAL_STATE_FAILED,
 			Face::MANUAL_STATE_FOUND, Face::MANUAL_STATE_CONFIRMED];
 		foreach ($states as $position => $state) {
-			$marking = new Face();
-			$marking->setImage($ownerImage->getId());
-			$marking->cluster = null;
-			$marking->setX(200 + 10 * $position);
-			$marking->setY(1);
-			$marking->setWidth(5);
-			$marking->setHeight(5);
-			$marking->setConfidence(0.0);
-			$marking->isGroupable = true;
+			$marking = Face::marked($ownerImage->getId(), ['x' => 200 + 10 * $position, 'y' => 1, 'width' => 5, 'height' => 5]);
 			$marking->manualState = $state;
-			$marking->setCreationTime(new \DateTime());
-			$faceMapper->insertManualFace($marking);
+			$faceMapper->insertFace($marking);
 		}
 
 		$copied = $faceMapper->copyFaces($ownerImage->getId(), 0);
