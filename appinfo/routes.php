@@ -125,6 +125,34 @@ return ['routes' =>
 	 * Settings
 	 */
 	// User settings
+	/*
+	 * Grouping the faces of the own account again
+	 */
+	[
+		'name' => 'regroup#describe',
+		'url'  => '/regroup',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'regroup#regroupKeepingNames',
+		'url'  => '/regroup/named',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'regroup#regroupLosingNames',
+		'url'  => '/regroup/{scope}',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'settings#disableAnalysis',
+		'url'  => '/disable',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'settings#reanalyze',
+		'url'  => '/reanalyze',
+		'verb' => 'POST'
+	],
 	[
 		'name' => 'settings#setUserValue',
 		'url' => '/setuservalue',

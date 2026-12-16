@@ -195,11 +195,11 @@ class PersonController extends Controller {
 
 		$person = $this->personMapper->findByName($this->userId, $personName);
 		if (!is_null($person)) {
+			// All of them, hidden ones too: showing a hidden person again is
+			// done by name. The clusters keep the person while hidden.
 			foreach ($this->clusterMapper->findByPerson($this->userId, $modelId, $person->getId()) as $cluster) {
 				$this->clusterMapper->setVisibility($cluster->getId(), $visible);
 			}
-			// Hiding the clusters left the person without any.
-			$this->personMapper->deleteOrphaned($this->userId);
 		}
 
 		return $this->find($personName);

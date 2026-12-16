@@ -35,6 +35,7 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
 use OCA\FaceRecognition\Helper\CommandLock;
 
 use OCA\FaceRecognition\Service\FaceManagementService;
+use OCA\FaceRecognition\Service\RegroupService;
 
 class ResetCommand extends Command {
 
@@ -109,8 +110,18 @@ class ResetCommand extends Command {
 				'clustering',
 				null,
 				InputOption::VALUE_NONE,
-				'Just reset the clustering.',
+				'Group the faces again. What stays is set with --keep.',
 				null
+			)
+			->addOption(
+				'keep',
+				null,
+				InputOption::VALUE_REQUIRED,
+				'With --clustering: what stays. ' .
+				'"named" keeps every name and groups only the faces nobody named or hid again, on the next run of face:background_job. ' .
+				'"manual" keeps only what was set face by face, and groups everything else of the current model again. ' .
+				'"none" deletes every name, assignment and marked face in every model; the faces the analysis found stay and are grouped again.',
+				RegroupService::KEEP_NAMED
 			)
 			->addOption(
 				'refined',
@@ -145,6 +156,16 @@ class ResetCommand extends Command {
 			}
 		}
 
+		$keep = $input->getOption('keep');
+		if (!RegroupService::isScope($keep)) {
+			$output->writeln('--keep must be one of: ' . implode(', ', RegroupService::SCOPES));
+			return 1;
+		}
+		if ($input->hasParameterOption('--keep') && !$input->getOption('clustering')) {
+			$output->writeln('--keep only goes with --clustering');
+			return 1;
+		}
+
 		// Get lock to avoid potential errors.
 		//
 		$lock = CommandLock::Lock('face:reset');
@@ -157,7 +178,7 @@ class ResetCommand extends Command {
 		//
 		$ret = 0;
 		if ($input->getOption('all')) {
-			if ($this->confirmate()) {
+			if ($this->confirmate($this->describeLoss($user, 'all'))) {
 				$this->resetAll($user);
 				$output->writeln('Reset successfully done');
 			} else {
@@ -166,7 +187,7 @@ class ResetCommand extends Command {
 			}
 		}
 		else if ($input->getOption('model')) {
-			if ($this->confirmate()) {
+			if ($this->confirmate($this->describeLoss($user, 'model'))) {
 				$this->resetModel($user);
 				$output->writeln('Reset model successfully done');
 			} else {
@@ -184,9 +205,11 @@ class ResetCommand extends Command {
 			}
 		}
 		else if ($input->getOption('clustering')) {
-			if ($this->confirmate()) {
-				$this->resetClusters($user);
-				$output->writeln('Reset clustering done');
+			if ($this->confirmate($this->describeLoss($user, 'clustering', $keep), $keep === RegroupService::KEEP_NAMED)) {
+				$this->faceManagementService->resetClusters($user, $keep);
+				$output->writeln($keep === RegroupService::KEEP_NAMED
+					? 'Done. The next run of face:background_job groups the faces again.'
+					: 'Reset clustering done. The next run of face:background_job groups the faces again.');
 			} else {
 				$output->writeln('Aborted');
 				$ret = 1;
@@ -213,16 +236,41 @@ class ResetCommand extends Command {
 		return $ret;
 	}
 
-	private function confirmate() {
-		$question = new ConfirmationQuestion('Warning: This command is not reversible. Do you want to continue? [y/N]', false);
+	private function confirmate(?string $what = null, bool $reversible = false) {
+		if (!is_null($what)) {
+			$this->output->writeln($what);
+		}
+		$question = new ConfirmationQuestion(($reversible ? '' : 'Warning: This command is not reversible. ') . 'Do you want to continue? [y/N]', false);
 		return $this->questionHelper->ask($this->input, $this->output, $question);
 	}
 
 	/**
-	 * @param \OCP\IUser|null $user
+	 * What the reset deletes, in numbers, for the question before it.
+	 *
+	 * @param string $what 'clustering', 'model' or 'all'
 	 */
-	private function resetClusters(?\OCP\IUser $user): void {
-		$this->faceManagementService->resetClusters($user);
+	private function describeLoss(?\OCP\IUser $user, string $what, string $keep = RegroupService::KEEP_NAMED): string {
+		$cost = $this->faceManagementService->describeReset($user, $what, $keep);
+		$where = is_null($user) ? sprintf('in %d account(s)', $cost['accounts']) : 'of ' . $user->getUID();
+
+		if ($what === 'clustering' && $keep === RegroupService::KEEP_NAMED) {
+			return sprintf('All %d person(s) %s keep their names. Only the faces nobody named or hid are grouped again.',
+				$cost['persons'], $where);
+		}
+		if ($what === 'clustering' && $keep === RegroupService::KEEP_MANUAL) {
+			return sprintf('%d of %d person(s) %s lose their names. What was set face by face stays (%d face(s)).',
+				$cost['personsLost'], $cost['persons'], $where, $cost['manualFaces']);
+		}
+		if ($what === 'clustering') {
+			return sprintf('All %d person(s) %s lose their names, and every assignment and marked face is deleted, %d of them set by hand.',
+				$cost['persons'], $where, $cost['manualFaces']);
+		}
+		if ($what === 'model') {
+			return sprintf('All the analysis data of the current model %s is deleted. %d of %d person(s) lose their names.',
+				$where, $cost['personsLost'], $cost['persons']);
+		}
+		return sprintf('All the analysis data %s is deleted, with all %d person(s) and %d face(s) set by hand.',
+			$where, $cost['persons'], $cost['manualFaces']);
 	}
 
 	/**

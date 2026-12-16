@@ -337,18 +337,33 @@ class SettingsService {
 	}
 
 	/**
+	 * The regrouping the next run of the clustering has to do for the user, as
+	 * one of the RegroupService::KEEP_* scopes, or null if there is none.
+	 *
+	 * Before the scopes existed this was a flag that meant "rebuild every
+	 * cluster and forget every name". A flag still set from then is read as
+	 * the scope that keeps the names: what it was set for was a change of the
+	 * settings, and that no longer costs the names.
+	 *
 	 * @param null|string $userId
 	 */
-	public function getNeedRecreateClusters (?string $userId = null): bool {
-		$needRecreate = $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, self::DEFAULT_USER_RECREATE_CLUSTERS);
-		return ($needRecreate === 'true');
+	public function getRegroupScope (?string $userId = null): ?string {
+		$value = $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, self::DEFAULT_USER_RECREATE_CLUSTERS);
+		if ($value === 'true') {
+			return RegroupService::KEEP_NAMED;
+		}
+		return RegroupService::isScope($value) ? $value : null;
 	}
 
 	/**
+	 * @param null|string $scope One of the RegroupService::KEEP_* scopes, or null for none
 	 * @param null|string $userId
 	 */
-	public function setNeedRecreateClusters (bool $needRecreate, ?string $userId = null): void {
-		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, $needRecreate ? "true" : "false");
+	public function setRegroupScope (?string $scope, ?string $userId = null): void {
+		if (!is_null($scope) && !RegroupService::isScope($scope)) {
+			throw new \InvalidArgumentException('Unknown scope: ' . $scope);
+		}
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, $scope ?? self::DEFAULT_USER_RECREATE_CLUSTERS);
 	}
 
 	// Private function used only on tests

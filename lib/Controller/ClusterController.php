@@ -149,7 +149,7 @@ class ClusterController extends Controller {
 			return new DataResponse($resp);
 		}
 
-		$clusters = $this->clusterMapper->findByPerson($this->userId, $modelId, $person->getId());
+		$clusters = $this->clusterMapper->findByPerson($this->userId, $modelId, $person->getId(), true);
 		foreach ($clusters as $cluster) {
 			$clusterFaces = $this->faceMapper->findFromCluster($this->userId, $cluster->getId(), $modelId);
 

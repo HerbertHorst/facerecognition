@@ -381,6 +381,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($model)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->like($qb->func()->lower('p.name'), $qb->createParameter('query')));
@@ -402,6 +403,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->eq('p.name', $qb->createNamedParameter($name)))
@@ -421,6 +423,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->eq('p.name', $qb->createNamedParameter($name)));
@@ -450,10 +453,12 @@ class ImageMapper extends QBMapper {
 	 * @param \Exception|null $e Any exception that happened during image processing
 	 * @param bool $refined Whether this was the second, high quality pass that replaces the fast-pass faces
 	 * @param bool $replaceFaces Whether to replace the old faces with the new ones. False keeps them.
+	 * @param int[] $keepFaceIds Old faces of the analysis to keep all the same, because the user
+	 *  decided something about them and the new analysis did not find them again
 	 *
 	 * @return void
 	 */
-	public function imageProcessed(Image $image, array $faces, int $duration, ?\Exception $e = null, bool $refined = false, bool $replaceFaces = true): void {
+	public function imageProcessed(Image $image, array $faces, int $duration, ?\Exception $e = null, bool $refined = false, bool $replaceFaces = true, array $keepFaceIds = []): void {
 		$this->db->beginTransaction();
 		try {
 			// Update image itself
@@ -483,14 +488,20 @@ class ImageMapper extends QBMapper {
 				// face is not something the analysis can produce again, so deleting
 				// it here would silently discard the user's own work.
 				//
+				// The faces in a cluster the user named or hid that the analysis
+				// did not find again are kept as well, see $keepFaceIds.
+				//
 				$qb = $this->db->getQueryBuilder();
 				$qb->delete('facerecog_faces')
 					->where($qb->expr()->eq('image', $qb->createNamedParameter($image->id)))
 					->andWhere($qb->expr()->orX(
 						$qb->expr()->isNull('is_manual'),
 						$qb->expr()->eq('is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
-					))
-					->executeStatement();
+					));
+				if (!empty($keepFaceIds)) {
+					$qb->andWhere($qb->expr()->notIn('id', $qb->createNamedParameter(array_values($keepFaceIds), IQueryBuilder::PARAM_INT_ARRAY)));
+				}
+				$qb->executeStatement();
 
 				// Insert all faces
 				//

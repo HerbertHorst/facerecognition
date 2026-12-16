@@ -32,6 +32,7 @@ use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 
+use OCA\FaceRecognition\Service\RegroupService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 /**
@@ -63,12 +64,16 @@ class FaceManagementService {
 	/** @var SettingsService */
 	private $settingsService;
 
+	/** @var RegroupService */
+	private $regroupService;
+
 	public function __construct(IUserManager    $userManager,
 	                            FaceMapper      $faceMapper,
 	                            ImageMapper     $imageMapper,
 	                            ClusterMapper   $clusterMapper,
 	                            PersonMapper    $personMapper,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            RegroupService  $regroupService)
 	{
 		$this->userManager     = $userManager;
 		$this->faceMapper      = $faceMapper;
@@ -76,6 +81,7 @@ class FaceManagementService {
 		$this->clusterMapper   = $clusterMapper;
 		$this->personMapper    = $personMapper;
 		$this->settingsService = $settingsService;
+		$this->regroupService  = $regroupService;
 	}
 
 	/**
@@ -195,18 +201,60 @@ class FaceManagementService {
 	}
 
 	/**
-	 * Eliminate all faces relations with person.
-	 * If no user is given, resetting is executed for all users.
+	 * Groups the faces again, keeping what the scope keeps, see RegroupService.
+	 * If no user is given, it is done for all users.
+	 *
+	 * Keeping the names waits for the next run of the background job, which
+	 * groups the faces right after taking them out of their clusters. The
+	 * scopes that delete names do it now, because that is what was confirmed.
 	 *
 	 * @param IUser|null $user Optional user to execute resetting for
-	 *
-	 * @return void
+	 * @param string $scope One of RegroupService::SCOPES
 	 */
-	public function resetClusters(?IUser $user = null): void {
-		$eligible_users = $this->getEligiblesUserId($user);
-		foreach($eligible_users as $user) {
-			$this->resetClustersForUser($user);
+	public function resetClusters(?IUser $user = null, string $scope = RegroupService::KEEP_NAMED): void {
+		foreach ($this->getEligiblesUserId($user) as $userId) {
+			if ($scope === RegroupService::KEEP_NAMED) {
+				$this->regroupService->scheduleRegroup($userId, $scope);
+			} else {
+				$this->regroupService->regroup($userId, $scope);
+			}
 		}
+	}
+
+	/**
+	 * What a reset would cost, summed over the given user or all users, for
+	 * the question asked before it.
+	 *
+	 * @param string $what 'clustering', 'model' or 'all'
+	 * @param string $scope For 'clustering', one of RegroupService::SCOPES
+	 *
+	 * @return array{accounts: int, persons: int, personsLost: int, manualFaces: int}
+	 */
+	public function describeReset(?IUser $user, string $what, string $scope = RegroupService::KEEP_NAMED): array {
+		$modelId = $this->settingsService->getCurrentFaceModel();
+		$total = ['accounts' => 0, 'persons' => 0, 'personsLost' => 0, 'manualFaces' => 0];
+		foreach ($this->getEligiblesUserId($user) as $userId) {
+			$persons = $this->personMapper->countAllPersons($userId);
+			switch ($what) {
+				case 'clustering':
+					$lost = $this->regroupService->describe($userId, $scope)['personsLost'];
+					break;
+				case 'model':
+					$lost = $this->personMapper->countPersonsLostWithModel($userId, $modelId);
+					break;
+				default:
+					$lost = $persons;
+					break;
+			}
+			$manual = $this->faceMapper->countManualFacesOfUser($userId);
+			if ($persons > 0 || $manual > 0) {
+				$total['accounts']++;
+			}
+			$total['persons'] += $persons;
+			$total['personsLost'] += $lost;
+			$total['manualFaces'] += $manual;
+		}
+		return $total;
 	}
 
 	/**
