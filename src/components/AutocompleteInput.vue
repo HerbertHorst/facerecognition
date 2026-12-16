@@ -107,8 +107,8 @@ export default {
 			if (el) el.focus()
 		},
 
-		onInput() {
-			this.$emit('update:value', this.value)
+		onInput(event) {
+			this.$emit('update:value', event.target.value)
 			this.debouncedFetch()
 		},
 
@@ -141,9 +141,10 @@ export default {
 					throw new Error('Request failed: ' + response.status)
 				}
 				return response.json()
-			}).then((names) => {
+			}).then((persons) => {
 				if (this.currentRequest !== controller) return
-				this.suggestions = Array.isArray(names) ? names : []
+				// The server answers with a list of { name, value }.
+				this.suggestions = Array.isArray(persons) ? persons.map((person) => person.value) : []
 				this.isOpen = this.suggestions.length > 0
 				this.selectedIndex = -1
 			}).catch((err) => {
