@@ -27,6 +27,24 @@ All notable changes to this project will be documented in this file.
   and have to be changed to a single `face:background_job --workers=N`. To
   cluster without analyzing, `face:reset --clustering` followed by a regular
   run does the same thing.
+- Faces the analysis missed can be marked by hand. The People tab of the Files
+  sidebar has a "Mark faces" button that opens the photo with every face on
+  it, the ones the analysis found and the ones the user marked, and says of
+  each whether it takes part in the clustering, and why not. The user draws a
+  rectangle to add a face, with a name or without, and clicks a face to name
+  it, to ignore it, or to delete it if it is a marking. A marking survives a
+  new analysis of the photo, and when the analysis finds the same face later
+  the two become one. See `doc/data-model.md` for the columns behind it.
+- A marking is a note on its photo and nothing else, unless the administrator
+  enables "Search the marked areas for faces" (`manual_search_enabled`, off by
+  default). The background job then searches each marking for a face and takes
+  its descriptor, so that the clustering can place it, and users can also have
+  a whole area of a photo searched again. The model only ever runs in the
+  background job, never in a request.
+- The "Add name" input of the sidebar offers the existing names, which it
+  never did: it reported the old content of the field instead of what was
+  typed, and it showed the answer of the server as it came instead of the
+  names in it.
 
 ## [0.9.94] - 2026-07-31
 - Nextcloud 34 is the only supported version, and PHP 8.2 the minimum, which is

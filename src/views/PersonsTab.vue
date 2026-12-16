@@ -76,10 +76,20 @@
 			<p><span>{{ t('facerecognition', 'Photos that are not in the gallery are also ignored') }}</span></p>
 			<p><span v-html="faqUrl"></span></p>
 		</div>
+		<p v-if="canMarkFaces" class="mark-faces">
+			<button ref="markFaces" type="button" @click="marking = true">
+				{{ t('facerecognition', 'Mark faces') }}
+			</button>
+		</p>
+		<FaceMarkingDialog v-if="marking"
+			:file-id="node.fileid"
+			:etag="node.attributes?.etag ?? ''"
+			@close="onMarkingClosed" />
 	</div>
 </template>
 <script>
 
+import { defineAsyncComponent } from 'vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import Axios from '@nextcloud/axios'
@@ -93,6 +103,8 @@ export default {
 
 	components: {
 		PersonRow,
+		// Only loaded when the user opens it.
+		FaceMarkingDialog: defineAsyncComponent(() => import('../components/FaceMarkingDialog.vue')),
 	},
 
 	props: {
@@ -136,6 +148,8 @@ export default {
 			knownPersons: [],
 			unknownPersons: [],
 			isChildrensEnabled: false,
+			/** Whether the dialog to mark faces on the photo is open */
+			marking: false,
 		}
 	},
 
@@ -145,6 +159,12 @@ export default {
 		},
 		faqUrl() {
 			return t('facerecognition', 'See <a target="_blank" href="{docsLink}">documentation ↗</a>.', { docsLink: 'https://github.com/matiasdelellis/facerecognition/wiki/FAQ' })
+		},
+		/** Faces can be marked on a photo the analysis takes, analyzed or not. */
+		canMarkFaces() {
+			return !this.loading && !this.error && !this.isDirectory
+				&& this.isEnabledByUser && this.isAllowedFile && this.isParentEnabled
+				&& !!this.node?.mime?.startsWith('image/')
 		},
 	},
 
@@ -175,12 +195,24 @@ export default {
 			this.getFacesInfo()
 		},
 
+		/**
+		 * @param {boolean} changed whether anything was changed in the dialog
+		 */
+		async onMarkingClosed(changed) {
+			this.marking = false
+			if (changed) {
+				await this.getFacesInfo()
+			}
+			this.$nextTick(() => this.$refs.markFaces?.focus())
+		},
+
 		resetState() {
 			this.loading = true
 			this.error = ''
 			this.isProcessed = false
 			this.knownPersons = []
 			this.unknownPersons = []
+			this.marking = false
 		},
 
 		async getFacesInfo() {
@@ -234,6 +266,10 @@ export default {
 
 			if (!isDirectory) {
 				data.persons.forEach((person) => {
+					// A face the user ignored is nobody.
+					if (!person.cluster_visible) {
+						return
+					}
 					if (person.name != null) {
 						this.knownPersons.push(person)
 					} else {
@@ -255,6 +291,10 @@ export default {
 
 .faces-list {
 	padding: 10px 0 15px;
+}
+
+.mark-faces {
+	text-align: center;
 }
 
 .face-entry {
