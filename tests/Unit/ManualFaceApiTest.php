@@ -41,6 +41,7 @@ use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Db\Person;
 use OCA\FaceRecognition\Db\PersonMapper;
 
+use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ManualFaceService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\UrlService;
@@ -75,6 +76,8 @@ class ManualFaceApiTest extends TestCase {
 	private $logger;
 	/** @var ManualFaceService|\PHPUnit\Framework\MockObject\MockObject */
 	private $manualFaceService;
+	/** @var FileService|\PHPUnit\Framework\MockObject\MockObject */
+	private $fileService;
 	/** @var ApiController */
 	private $controller;
 	/** @var bool Whether the administrator switched the search of the markings on */
@@ -93,6 +96,7 @@ class ManualFaceApiTest extends TestCase {
 		$this->manualRegionMapper = $this->createMock(ManualRegionMapper::class);
 		$this->logger             = $this->createMock(LoggerInterface::class);
 		$this->manualFaceService  = $this->createMock(ManualFaceService::class);
+		$this->fileService        = $this->createMock(FileService::class);
 
 		$this->searchEnabled = true;
 		$this->settingsService->method('getManualSearchEnabled')->willReturnCallback(function (): bool {
@@ -111,6 +115,7 @@ class ManualFaceApiTest extends TestCase {
 			$this->manualRegionMapper,
 			$this->logger,
 			$this->manualFaceService,
+			$this->fileService,
 			self::USER
 		);
 	}
@@ -1163,14 +1168,57 @@ class ManualFaceApiTest extends TestCase {
 		$this->migrated();
 		$this->ownFile();
 		$this->faceMapper->method('findFromFile')->willReturn([]);
+		// The size of the photo costs reading the file: not unless asked for.
+		$this->fileService->expects($this->never())->method('getLocalFile');
 
 		$data = $this->controller->getFacesForFile(42)->getData();
 
 		$this->assertSame($enabled, $data['manualSearch']);
+		$this->assertArrayNotHasKey('image', $data);
 	}
 
 	public static function onAndOffProvider(): array {
 		return ['on' => [true], 'off' => [false]];
+	}
+
+	/**
+	 * A client that has no other way to know the size of the photo asks for
+	 * it, and gets it in the pixels the faces are in.
+	 */
+	public function testFacesForFileGiveTheSizeOfThePhotoWhenAsked() {
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->faceMapper->method('findFromFile')->willReturn([]);
+		$this->fileService->method('getLocalFile')->willReturn(\OC::$SERVERROOT . '/apps/facerecognition/tests/assets/lenna.jpg');
+		$this->fileService->expects($this->once())->method('clean');
+
+		$data = $this->controller->getFacesForFile(42, true)->getData();
+
+		$this->assertSame(['width' => 158, 'height' => 158], $data['image']);
+	}
+
+	/**
+	 * A photo whose size cannot be found out does not cost the answer: the
+	 * faces are given, and the size is unknown.
+	 */
+	public function testFacesForFileAreGivenEvenIfTheSizeOfThePhotoIsUnknown() {
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->faceMapper->method('findFromFile')->willReturn([
+			$this->makeFace(1, null, 100, 1.0, true, false, null),
+		]);
+		$this->faceMapper->method('countFacesInClusters')->willReturn([]);
+		$this->clusterMapper->method('findPersonNames')->willReturn([]);
+		$this->clusterMapper->method('findHiddenIds')->willReturn([]);
+		$this->fileService->method('getLocalFile')->willReturn(null);
+
+		$data = $this->controller->getFacesForFile(42, true)->getData();
+
+		$this->assertArrayHasKey('image', $data);
+		$this->assertNull($data['image']);
+		$this->assertCount(1, $data['faces']);
 	}
 
 	/**

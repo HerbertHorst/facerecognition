@@ -44,8 +44,10 @@ use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 
 use OCA\FaceRecognition\Helper\FaceParticipation;
+use OCA\FaceRecognition\Helper\ImageUtil;
 use OCA\FaceRecognition\Helper\ManualFaceDetector;
 
+use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ManualFaceService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\UrlService;
@@ -84,6 +86,9 @@ class ApiController extends NcApiController {
 	/** @var LoggerInterface */
 	private $logger;
 
+	/** @var FileService */
+	private $fileService;
+
 	/** @var string */
 	private $userId;
 
@@ -99,6 +104,7 @@ ClusterMapper   $clusterMapper,
 		ManualRegionMapper $manualRegionMapper,
 		LoggerInterface $logger,
 		ManualFaceService $manualFaceService,
+		FileService     $fileService,
 		$UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -112,6 +118,7 @@ $this->clusterMapper  = $clusterMapper;
 		$this->manualRegionMapper = $manualRegionMapper;
 		$this->logger          = $logger;
 		$this->manualFaceService = $manualFaceService;
+		$this->fileService     = $fileService;
 		$this->userId          = $UserId;
 	}
 
@@ -738,13 +745,18 @@ $this->clusterMapper  = $clusterMapper;
 	 * what the user marks. Without it a marking stays what the user drew, and
 	 * no region can be queued.
 	 *
+	 * With $withImage the size of the photo comes along, in the pixels the
+	 * faces are in: a client that has no other way to know it needs it to
+	 * draw them, and to send with a new marking. It costs reading the file,
+	 * so it is only found out when asked for.
+	 *
 	 * @NoAdminRequired
 	 * @CORS
 	 * @NoCSRFRequired
 	 *
 	 * @return JSONResponse
 	 */
-	public function getFacesForFile(int $fileId): JSONResponse {
+	public function getFacesForFile(int $fileId, bool $withImage = false): JSONResponse {
 		if (!$this->settingsService->getUserEnabled($this->userId))
 			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
 
@@ -790,8 +802,35 @@ $this->clusterMapper  = $clusterMapper;
 			'limits'       => $limits,
 			'manualSearch' => $this->settingsService->getManualSearchEnabled(),
 		];
+		if ($withImage) {
+			$answer['image'] = $this->sizeOfFile($fileId);
+		}
 
 		return new JSONResponse($answer, Http::STATUS_OK);
+	}
+
+	/**
+	 * The size of the photo of a file of the user, oriented as the faces of
+	 * it are stored. Null when it cannot be found out.
+	 *
+	 * @return array{width: int, height: int}|null
+	 */
+	private function sizeOfFile(int $fileId): ?array {
+		return $this->unlessFailing('the size of file ' . $fileId,
+			function () use ($fileId): ?array {
+				$node = $this->urlService->getFileNode($fileId);
+				if (is_null($node)) {
+					return null;
+				}
+				try {
+					$localPath = $this->fileService->getLocalFile($node);
+					$size = is_null($localPath) ? null : ImageUtil::sourceSize($localPath);
+				} finally {
+					// The copy of a file that is not on local storage.
+					$this->fileService->clean();
+				}
+				return is_null($size) ? null : ['width' => (int) $size[0], 'height' => (int) $size[1]];
+			});
 	}
 
 	/**

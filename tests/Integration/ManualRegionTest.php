@@ -100,6 +100,7 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 			$this->regionMapper,
 			$this->container->query(LoggerInterface::class),
 			$this->container->query(ManualFaceService::class),
+			$this->container->query(FileService::class),
 			$uid);
 	}
 
