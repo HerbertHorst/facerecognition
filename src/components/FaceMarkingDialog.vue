@@ -105,6 +105,7 @@
 
 						<FaceRegionList v-if="regions.length"
 							:regions="regions"
+							:manual-search="manualSearch"
 							@highlight="highlightedRegionId = $event"
 							@done="onRegionRemoved" />
 
@@ -235,7 +236,7 @@ export default {
 			if (!this.image) {
 				return []
 			}
-			return this.regions.map((region) => stageRegionOf(region, this.image, region.id === this.highlightedRegionId))
+			return this.regions.map((region) => stageRegionOf(region, this.image, this.manualSearch, region.id === this.highlightedRegionId))
 		},
 
 		hint() {

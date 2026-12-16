@@ -196,10 +196,13 @@ export function stageFaceOf(face, image, limits, manualSearch, selected) {
  * What came out of the search of a region, in words.
  *
  * @param {object} region a region of the photo
+ * @param {boolean} manualSearch whether marked regions are searched
  */
-export function regionText(region) {
+export function regionText(region, manualSearch) {
 	if (region.state === 'pending') {
-		return t('facerecognition', 'Waiting: this area is searched for faces on the next run of the analysis.')
+		return manualSearch
+			? t('facerecognition', 'Waiting: this area is searched for faces on the next run of the analysis.')
+			: t('facerecognition', 'Waiting: the administrator has not enabled the search of marked areas.')
 	}
 	if (region.state === 'failed') {
 		return t('facerecognition', 'The search of this area failed: {error}', { error: region.error ?? '' })
@@ -224,14 +227,15 @@ export function regionText(region) {
  *
  * @param {object} region a region of the photo
  * @param {{width: number, height: number}} image the size of the photo
+ * @param {boolean} manualSearch whether marked regions are searched
  * @param {boolean} highlighted whether the pointer is on it in the list
  */
-export function stageRegionOf(region, image, highlighted) {
+export function stageRegionOf(region, image, manualSearch, highlighted) {
 	return {
 		id: region.id,
 		rect: fractionsOf(region, image),
 		classes: [`region-${region.state}`, { highlighted }],
-		title: regionText(region),
+		title: regionText(region, manualSearch),
 	}
 }
 

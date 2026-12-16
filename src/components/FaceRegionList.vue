@@ -13,7 +13,7 @@
 				@mouseleave="$emit('highlight', null)"
 				@focusin="$emit('highlight', region.id)"
 				@focusout="$emit('highlight', null)">
-				<span class="text">{{ regionText(region) }}</span>
+				<span class="text">{{ regionText(region, manualSearch) }}</span>
 				<button type="button"
 					:class="{ error: confirming === region.id }"
 					:title="removeTitle(region)"
@@ -46,6 +46,11 @@ export default {
 		regions: {
 			type: Array,
 			required: true,
+		},
+		/** Whether the administrator enabled the search of marked regions */
+		manualSearch: {
+			type: Boolean,
+			default: false,
 		},
 	},
 
