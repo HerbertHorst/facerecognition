@@ -77,6 +77,8 @@ class ManualFaceApiTest extends TestCase {
 	private $manualFaceService;
 	/** @var ApiController */
 	private $controller;
+	/** @var bool Whether the administrator switched the search of the markings on */
+	private $searchEnabled = true;
 
 	public function setUp(): void {
 		parent::setUp();
@@ -91,6 +93,11 @@ class ManualFaceApiTest extends TestCase {
 		$this->manualRegionMapper = $this->createMock(ManualRegionMapper::class);
 		$this->logger             = $this->createMock(LoggerInterface::class);
 		$this->manualFaceService  = $this->createMock(ManualFaceService::class);
+
+		$this->searchEnabled = true;
+		$this->settingsService->method('getManualSearchEnabled')->willReturnCallback(function (): bool {
+			return $this->searchEnabled;
+		});
 
 		$this->controller = new ApiController(
 			'facerecognition',
@@ -337,6 +344,48 @@ class ManualFaceApiTest extends TestCase {
 
 		$this->assertEquals(Http::STATUS_OK, $resp->getStatus());
 		$this->assertEquals(['regionId' => 5, 'state' => ManualRegion::STATE_PENDING], $resp->getData());
+	}
+
+	/**
+	 * A region is only there to be searched. While the administrator has the
+	 * search switched off, which it is unless they switch it on, none is
+	 * queued: it would wait forever.
+	 */
+	public function testAddManualRegionIsRefusedWhileTheSearchIsSwitchedOff() {
+		$this->searchEnabled = false;
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->manualRegionMapper->expects($this->never())->method('enqueue');
+		$this->imageMapper->expects($this->never())->method('insert');
+
+		$resp = $this->controller->addManualRegion(42, 0.25, 0.5, 0.2, 0.1, 800, 600);
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $resp->getStatus());
+		$this->assertStringContainsString('switched off', $resp->getData()['error']);
+	}
+
+	/**
+	 * A face can be marked and named all the same: the marking is then what
+	 * the user drew, and stays that.
+	 */
+	public function testAFaceIsMarkedWhileTheSearchIsSwitchedOff() {
+		$this->searchEnabled = false;
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->personMapper->method('findOrCreateByName')->willReturn($this->makePerson(5, 'Bob'));
+		$this->clusterMapper->method('create')->willReturn(8);
+		$this->faceMapper->expects($this->once())->method('insertManualFace')->willReturnCallback(function (Face $face) {
+			$face->setId(100);
+			return $face;
+		});
+
+		$resp = $this->controller->addManualFace(42, 'Bob', 0.25, 0.5, 0.2, 0.1, 800, 600);
+
+		$this->assertEquals(Http::STATUS_OK, $resp->getStatus());
+		$this->assertEquals('Bob', $resp->getData()['name']);
+		$this->assertEquals(Face::MANUAL_STATE_PENDING, $resp->getData()['manualState']);
 	}
 
 	/**
@@ -735,6 +784,23 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertEquals(Http::STATUS_FORBIDDEN, $this->controller->searchFacesAgain([102])->getStatus());
 	}
 
+	/**
+	 * With the search switched off nothing would ever answer: the marking is
+	 * left as it is, and the client is told why.
+	 */
+	public function testTheSearchIsNotAskedForWhileItIsSwitchedOff() {
+		$this->searchEnabled = false;
+		$this->enableUser();
+		$this->migrated();
+		$this->facesInStates(Face::MANUAL_STATE_FAILED, null);
+		$this->manualFaceService->expects($this->never())->method('searchAgain');
+
+		$resp = $this->controller->searchFacesAgain([100]);
+
+		$this->assertEquals(Http::STATUS_FORBIDDEN, $resp->getStatus());
+		$this->assertStringContainsString('switched off', $resp->getData()['error']);
+	}
+
 	public function testTheSearchIsNotAskedForBeforeTheMigration() {
 		$this->enableUser();
 		$this->faceMapper->method('hasManualStateColumn')->willReturn(false);
@@ -1083,6 +1149,28 @@ class ManualFaceApiTest extends TestCase {
 		$this->assertEquals('excluded', $face['clustering']);
 		$this->assertEquals('search_failed', $face['excludedReason']);
 		$this->assertEquals('Alice', $face['personName']);
+	}
+
+	/**
+	 * The client is told whether what the user marks is searched, so that it
+	 * does not promise a search, or offer one, that will not happen.
+	 *
+	 * @dataProvider onAndOffProvider
+	 */
+	public function testFacesForFileSayWhetherTheSearchIsOn(bool $enabled) {
+		$this->searchEnabled = $enabled;
+		$this->enableUser();
+		$this->migrated();
+		$this->ownFile();
+		$this->faceMapper->method('findFromFile')->willReturn([]);
+
+		$data = $this->controller->getFacesForFile(42)->getData();
+
+		$this->assertSame($enabled, $data['manualSearch']);
+	}
+
+	public static function onAndOffProvider(): array {
+		return ['on' => [true], 'off' => [false]];
 	}
 
 	/**

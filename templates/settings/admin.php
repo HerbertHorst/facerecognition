@@ -71,6 +71,20 @@
 		</p>
 		<br>
 		<h3>
+			<?php p($l->t('Faces marked by hand'));?>
+		</h3>
+		<p class="settings-hint"><?php p($l->t('Users can mark a face that the analysis did not find and give it a name. Such a marking is a note on the photo: it is never analyzed and never compared with other faces.'));?></p>
+		<p>
+			<input type="checkbox" id="manual-search-checkbox" class="checkbox" <?php if($_['manual-search']):?>checked<?php endif;?>>
+			<label for="manual-search-checkbox"><?php p($l->t('Search the marked areas for faces'));?></label>
+		</p>
+		<div id="manual-search-note" class="manual-search-note" role="note" <?php if(!($_['manual-search'])):?>style="display: none;"<?php endif;?>>
+			<p><strong><?php p($l->t('Do not expect too much from this search.'));?></strong></p>
+			<p><?php p($l->t('The background job looks at each marked area again, enlarged, and a face it finds there takes part in the grouping like any other face. A face the analysis missed is often turned away, covered or blurred, so the search may find nothing, or a face that is then grouped with the wrong person.'));?></p>
+			<p><?php p($l->t('Users can also have a whole area of a photo searched for faces. Switching this off again stops new searches, and the faces found until then stay as they are.'));?></p>
+		</div>
+		<br>
+		<h3>
 			<?php p($l->t('Configuration information'));?>
 			<span class="status success<?php if(!($_['is-configured'])):?> error<?php endif;?>"></span>
 		</h3>

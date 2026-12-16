@@ -230,6 +230,23 @@ class ManualRegionTaskTest extends ManualFaceTaskTestCase {
 	}
 
 	/**
+	 * With the search switched off by the administrator nothing is searched.
+	 * The regions of photos that are gone are deleted all the same.
+	 */
+	public function testWithTheSearchSwitchedOffNothingIsSearched() {
+		$this->searchEnabled = false;
+		$this->regionMapper->method('isAvailable')->willReturn(true);
+		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
+
+		$this->regionMapper->expects($this->once())->method('deleteOrphaned')->willReturn(0);
+		$this->regionMapper->expects($this->never())->method('findPending');
+		$this->model->expects($this->never())->method('open');
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertLogged('[manual faces] The search of the regions marked by hand is switched off');
+	}
+
+	/**
 	 * An Error while creating the faces of a region stays with that region.
 	 */
 	public function testAnErrorOfOneRegionStaysWithIt() {

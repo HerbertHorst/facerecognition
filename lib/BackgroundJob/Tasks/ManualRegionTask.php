@@ -58,6 +58,9 @@ use OCA\FaceRecognition\Service\SettingsService;
  * inside the server stays in the log, and the user is only told that it did.
  * When several searches in a row fail that way, the rest is left for the next
  * run.
+ *
+ * Like ManualFaceDescriptorTask, it only runs when the administrator switched
+ * the search of the marked regions on.
  */
 class ManualRegionTask extends FaceRecognitionBackgroundTask {
 
@@ -148,9 +151,15 @@ class ManualRegionTask extends FaceRecognitionBackgroundTask {
 			return;
 		}
 
+		// The regions of photos that are gone go, whether the search is on or not.
 		$orphaned = $this->regionMapper->deleteOrphaned();
 		if ($orphaned > 0) {
 			$this->log('Deleted ' . $orphaned . ' region(s) of photos that are gone');
+		}
+
+		if (!$this->settingsService->getManualSearchEnabled()) {
+			$this->log('The search of the regions marked by hand is switched off, the regions are left as they are');
+			return;
 		}
 
 		$model = $this->modelManager->getCurrentModel();

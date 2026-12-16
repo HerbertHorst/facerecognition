@@ -63,6 +63,10 @@ use OCA\FaceRecognition\Service\SettingsService;
  * shown as such and can be asked for again; neither is tried again on every
  * run. When several searches in a row fail that way the cause is not the
  * markings, and the rest of them is left waiting for the next run.
+ *
+ * The whole task only runs when the administrator switched the search of the
+ * marked regions on. Without it a marking is an annotation on its photo, and
+ * waits.
  */
 class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 
@@ -138,6 +142,11 @@ class ManualFaceDescriptorTask extends FaceRecognitionBackgroundTask {
 	}
 
 	private function searchPendingMarkings(): \Generator {
+		if (!$this->settingsService->getManualSearchEnabled()) {
+			$this->log('The search of the regions marked by hand is switched off, the markings are left as they are');
+			return;
+		}
+
 		if (!$this->faceMapper->hasManualStateColumn()) {
 			$this->warn('Skipping the faces marked by hand: the database migration of the app did not run yet');
 			return;

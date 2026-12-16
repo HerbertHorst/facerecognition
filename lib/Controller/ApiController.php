@@ -624,6 +624,9 @@ $this->clusterMapper  = $clusterMapper;
 		if (!$this->faceMapper->hasManualStateColumn())
 			return $this->notMigrated('searches of markings');
 
+		if (!$this->settingsService->getManualSearchEnabled())
+			return $this->searchSwitchedOff();
+
 		$waiting = $this->manualFaceService->searchAgain($this->userId, $faces);
 
 		return new JSONResponse(['faceIds' => $waiting], Http::STATUS_OK);
@@ -731,6 +734,10 @@ $this->clusterMapper  = $clusterMapper;
 	 * Whatever cannot be found out is left null and logged, instead of failing
 	 * the whole answer: the faces are what the client needs above all.
 	 *
+	 * manualSearch says whether the administrator switched on the search of
+	 * what the user marks. Without it a marking stays what the user drew, and
+	 * no region can be queued.
+	 *
 	 * @NoAdminRequired
 	 * @CORS
 	 * @NoCSRFRequired
@@ -781,6 +788,7 @@ $this->clusterMapper  = $clusterMapper;
 			'faces'        => $resp,
 			'regions'      => $this->regionsOfFile($modelId, $fileId),
 			'limits'       => $limits,
+			'manualSearch' => $this->settingsService->getManualSearchEnabled(),
 		];
 
 		return new JSONResponse($answer, Http::STATUS_OK);
@@ -1007,6 +1015,11 @@ $this->clusterMapper  = $clusterMapper;
 		if (!$this->manualRegionMapper->isAvailable() || !$this->faceMapper->hasManualStateColumn())
 			return $this->notMigrated('the search of regions');
 
+		// A region is there to be searched, and nothing else: without the
+		// search it would wait forever.
+		if (!$this->settingsService->getManualSearchEnabled())
+			return $this->searchSwitchedOff();
+
 		$modelId = $this->settingsService->getCurrentFaceModel();
 		$image = $this->imageOfFile($modelId, $fileId);
 
@@ -1060,6 +1073,14 @@ $this->clusterMapper  = $clusterMapper;
 			$image = $this->imageMapper->insert($image);
 		}
 		return $image;
+	}
+
+	/**
+	 * The answer to a request for a search while the administrator has the
+	 * search of what the users mark switched off.
+	 */
+	private function searchSwitchedOff(): JSONResponse {
+		return new JSONResponse(['error' => 'the search of marked areas is switched off by the administrator'], Http::STATUS_FORBIDDEN);
 	}
 
 	/**

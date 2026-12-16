@@ -360,6 +360,45 @@ import { showError, showSuccess } from '@nextcloud/dialogs';
     }
 
     /*
+     * Search of the faces marked by hand
+     */
+    function bindManualSearch() {
+        const checkbox = $('#manual-search-checkbox');
+        const note = $('#manual-search-note');
+        if (!checkbox) return;
+
+        checkbox.addEventListener('change', () => {
+            const enabled = checkbox.checked;
+            // The note comes with the option, before the answer of the server:
+            // it is what the administrator has to read when switching it on.
+            if (enabled) {
+                show(note);
+            } else {
+                hide(note);
+            }
+            postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
+                type: 'manual_search_enabled',
+                value: enabled ? 'true' : 'false',
+            }).then((data) => {
+                if (data.status !== state.SUCCESS) {
+                    throw new Error('Not saved');
+                }
+                showSuccess(enabled
+                    ? t('facerecognition', 'The marked areas are searched for faces from the next run of the background job on.')
+                    : t('facerecognition', 'The marked areas are not searched for faces any more.'));
+            }).catch(() => {
+                checkbox.checked = !enabled;
+                if (enabled) {
+                    hide(note);
+                } else {
+                    show(note);
+                }
+                showError(t('facerecognition', 'The change could not be applied.'));
+            });
+        });
+    }
+
+    /*
      * Utils
      */
     function getFourByThreeRelation(area) {
@@ -376,6 +415,7 @@ import { showError, showSuccess } from '@nextcloud/dialogs';
         bindSensitivity();
         bindMinConfidence();
         bindMinFacesInCluster();
+        bindManualSearch();
 
         getImageArea();
         getSensitivity();

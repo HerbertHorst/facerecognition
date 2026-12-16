@@ -75,6 +75,10 @@ abstract class ManualFaceIntegrationTestCase extends IntegrationTestCase {
 		$this->setAppValue('min_image_size', '1');
 		$this->setAppValue('max_image_area', (string) (200 * 200));
 
+		// The search of what the user marks is off unless the administrator
+		// switches it on, and it is what most of these tests are about.
+		$this->setAppValue(SettingsService::MANUAL_SEARCH_ENABLED_KEY, 'true');
+
 		$modelManager = $this->container->query(ModelManager::class);
 		$modelManager->getModel(DlibHogModel::FACE_MODEL_ID)->install();
 		$modelManager->getModel(DlibCnn5Model::FACE_MODEL_ID)->install();

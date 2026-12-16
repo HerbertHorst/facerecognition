@@ -150,6 +150,14 @@ class SettingsService {
 	const FULL_IMAGE_SCAN_DONE_KEY = 'full_image_scan_done';
 	const DEFAULT_FULL_IMAGE_SCAN_DONE = 'false';
 
+	/**
+	 * Whether the regions the user marked by hand are searched for faces. Off
+	 * by default: a marking is then only an annotation, that puts a name on a
+	 * photo and never reaches the model or the clustering.
+	 */
+	const MANUAL_SEARCH_ENABLED_KEY = 'manual_search_enabled';
+	const DEFAULT_MANUAL_SEARCH_ENABLED = 'false';
+
 	/** User setting that says the markings that were a face already there have been merged into it, once */
 	const MANUAL_DUPLICATES_MERGED_KEY = 'manual_duplicates_merged';
 	const DEFAULT_MANUAL_DUPLICATES_MERGED = 'false';
@@ -296,6 +304,14 @@ class SettingsService {
 	 */
 	public function setUserFullScanDone (bool $fullScanDone, ?string $userId = null): void {
 		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::FULL_IMAGE_SCAN_DONE_KEY, $fullScanDone ? "true" : "false");
+	}
+
+	public function getManualSearchEnabled(): bool {
+		return $this->config->getAppValue(Application::APP_NAME, self::MANUAL_SEARCH_ENABLED_KEY, self::DEFAULT_MANUAL_SEARCH_ENABLED) === 'true';
+	}
+
+	public function setManualSearchEnabled(bool $enabled): void {
+		$this->config->setAppValue(Application::APP_NAME, self::MANUAL_SEARCH_ENABLED_KEY, $enabled ? 'true' : 'false');
 	}
 
 	public function getManualDuplicatesMerged(string $userId): bool {

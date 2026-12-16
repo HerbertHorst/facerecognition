@@ -270,6 +270,23 @@ class ManualFaceDescriptorTaskUnitTest extends ManualFaceTaskTestCase {
 	}
 
 	/**
+	 * With the search switched off by the administrator, which it is unless
+	 * they switch it on, a marking stays what the user drew: nothing is
+	 * searched, and the model is not opened.
+	 */
+	public function testWithTheSearchSwitchedOffNothingIsSearched() {
+		$this->searchEnabled = false;
+		$this->faceMapper->method('hasManualStateColumn')->willReturn(true);
+
+		$this->faceMapper->expects($this->never())->method('findManualFacesPendingDescriptor');
+		$this->manualFaces->expects($this->never())->method('mergeFoundMarkings');
+		$this->model->expects($this->never())->method('open');
+
+		$this->assertTrue($this->runTask($this->task()));
+		$this->assertLogged('[manual faces] The search of the regions marked by hand is switched off');
+	}
+
+	/**
 	 * An Error, and not only an Exception, of a single marking stays with that
 	 * marking: the background job would stop the whole run on anything that
 	 * leaves a task.
