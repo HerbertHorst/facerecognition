@@ -7,7 +7,10 @@
 	<div class="face-selection">
 		<!-- One face -->
 		<template v-if="face">
-			<h3>{{ nameOf(face) }}</h3>
+			<h3>
+				<i class="facerecognition-marking-swatch" :class="boxClasses(face)" />
+				{{ nameOf(face) }}
+			</h3>
 			<p v-for="(sentence, index) in sentences" :key="index" class="state">
 				{{ sentence }}
 			</p>
@@ -49,7 +52,7 @@
 			{{ error }}
 		</p>
 
-		<div class="actions">
+		<div class="facerecognition-marking-actions">
 			<button type="button" @click="$emit('cancel')">
 				{{ t('facerecognition', 'Cancel') }}
 			</button>
@@ -101,7 +104,7 @@ import {
 	searchFacesAgain,
 	unignoreFaces,
 } from '../services/FacesService.js'
-import { canDelete, canSearchAgain, describe, errorText, nameOf } from '../services/faceMarking.js'
+import { boxClasses, canDelete, canSearchAgain, describe, errorText, nameOf } from '../services/faceMarking.js'
 
 /**
  * The faces selected on the photo: what one of them is, and naming it; and for
@@ -141,7 +144,7 @@ export default {
 	],
 
 	setup() {
-		return { t, n, nameOf }
+		return { t, n, boxClasses, nameOf }
 	},
 
 	data() {
@@ -331,6 +334,9 @@ export default {
 }
 
 .face-selection h3 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	margin: 0;
 	font-size: 1em;
 	font-weight: bold;
@@ -342,12 +348,5 @@ export default {
 
 .face-selection .state {
 	font-size: 0.9em;
-}
-
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 4px;
 }
 </style>

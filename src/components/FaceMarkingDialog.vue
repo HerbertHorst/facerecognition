@@ -25,19 +25,6 @@
 				</header>
 
 				<div class="facerecognition-marking__content" :class="{ 'icon-loading': loading }">
-					<p v-if="loadError" class="facerecognition-marking-note error" role="alert">
-						{{ loadError }}
-						<button type="button" @click="load">
-							{{ t('facerecognition', 'Try again') }}
-						</button>
-					</p>
-					<p v-else-if="loaded && !image" class="facerecognition-marking-note warning">
-						{{ t('facerecognition', 'The size of this photo could not be read, so nothing can be marked on it.') }}
-					</p>
-					<p v-else-if="loaded && !manualSearch" class="facerecognition-marking-note">
-						{{ t('facerecognition', 'A face you mark is saved with its name on this photo. It is not searched for in other photos, since the administrator has not enabled the search of marked areas.') }}
-					</p>
-
 					<div class="facerecognition-marking__stage">
 						<FaceMarkingStage :src="previewUrl"
 							:faces="stageFaces"
@@ -55,8 +42,21 @@
 					</div>
 
 					<div class="facerecognition-marking__side">
-						<p class="facerecognition-marking__hint">
+						<p v-if="loadError" class="facerecognition-marking-note error" role="alert">
+							{{ loadError }}
+							<button type="button" @click="load">
+								{{ t('facerecognition', 'Try again') }}
+							</button>
+						</p>
+						<p v-else-if="loaded && !image" class="facerecognition-marking-note warning">
+							{{ t('facerecognition', 'The size of this photo could not be read, so nothing can be marked on it.') }}
+						</p>
+
+						<p v-if="hint" class="facerecognition-marking__hint">
 							{{ hint }}
+						</p>
+						<p v-if="image && !manualSearch" class="facerecognition-marking-note">
+							{{ t('facerecognition', 'A face you mark is saved with its name on this photo. It is not searched for in other photos, since the administrator has not enabled the search of marked areas.') }}
 						</p>
 
 						<!-- A new marking -->
@@ -71,7 +71,7 @@
 							<p v-if="saveError" class="facerecognition-marking-note error" role="alert">
 								{{ saveError }}
 							</p>
-							<div class="facerecognition-marking__actions">
+							<div class="facerecognition-marking-actions">
 								<button type="button" @click="rect = null">
 									{{ t('facerecognition', 'Cancel') }}
 								</button>
@@ -109,12 +109,12 @@
 							@done="onRegionRemoved" />
 
 						<ul class="facerecognition-marking__legend">
-							<li><i class="facerecognition-marking__swatch origin-auto" />{{ t('facerecognition', 'Found by the analysis') }}</li>
-							<li><i class="facerecognition-marking__swatch origin-manual" />✎ {{ t('facerecognition', 'Marked by hand') }}</li>
-							<li><i class="facerecognition-marking__swatch" />{{ t('facerecognition', 'Used for the recognition') }}</li>
-							<li><i class="facerecognition-marking__swatch line-pending" />{{ t('facerecognition', 'Waiting') }}</li>
-							<li><i class="facerecognition-marking__swatch line-excluded" />{{ t('facerecognition', 'Not used') }}</li>
-							<li><i class="facerecognition-marking__swatch ignored" />{{ t('facerecognition', 'Ignored') }}</li>
+							<li><i class="facerecognition-marking-swatch origin-auto" />{{ t('facerecognition', 'Found by the analysis') }}</li>
+							<li><i class="facerecognition-marking-swatch origin-manual" />✎ {{ t('facerecognition', 'Marked by hand') }}</li>
+							<li><i class="facerecognition-marking-swatch" />{{ t('facerecognition', 'Used for the recognition') }}</li>
+							<li><i class="facerecognition-marking-swatch clustering-pending" />{{ t('facerecognition', 'Waiting') }}</li>
+							<li><i class="facerecognition-marking-swatch clustering-excluded" />{{ t('facerecognition', 'Not used') }}</li>
+							<li><i class="facerecognition-marking-swatch ignored" />{{ t('facerecognition', 'Ignored') }}</li>
 						</ul>
 					</div>
 				</div>
@@ -260,25 +260,38 @@ export default {
 	},
 
 	mounted() {
+		// On the window and while the key goes down to its target: before any
+		// shortcut of the page behind the dialog.
+		window.addEventListener('keydown', this.onStrayKeyDown, true)
 		this.$refs.dialog.focus()
 		this.load()
 	},
 
-	updated() {
-		// What had the focus may be gone, like the buttons of a face that was
-		// just deleted. The focus stays in the dialog, and the keys with it.
-		if (!this.$refs.dialog.contains(document.activeElement)) {
-			this.$refs.dialog.focus()
-		}
-	},
-
 	beforeUnmount() {
+		window.removeEventListener('keydown', this.onStrayKeyDown, true)
 		clearTimeout(this.noticeTimer)
 	},
 
 	methods: {
 		close() {
 			this.$emit('close', this.changed)
+		},
+
+		/**
+		 * A key pressed while the focus is not in the dialog. What had the
+		 * focus may be gone or disabled, like the button of what is being
+		 * saved; the browser gives the focus to the page then. The key is
+		 * meant for the dialog all the same, and the focus comes back to it.
+		 *
+		 * @param {KeyboardEvent} event the key
+		 */
+		onStrayKeyDown(event) {
+			if (this.$refs.dialog.contains(event.target)) {
+				return
+			}
+			event.stopPropagation()
+			this.$refs.dialog.focus()
+			this.onKeyDown(event)
 		},
 
 		/**
@@ -466,7 +479,7 @@ export default {
 }
 </script>
 
-<!-- Not scoped: the dialog is moved to the body, and the notes are shared with what is shown in it. -->
+<!-- Not scoped: the dialog is moved to the body, and the notes, the rows of buttons and the swatches are shared with what is shown in it. -->
 <style>
 .facerecognition-marking {
 	position: fixed;
@@ -483,14 +496,23 @@ export default {
 	background: rgba(0, 0, 0, 0.6);
 }
 
+/* As large as the photo and the column beside it, with a narrow frame. */
 .facerecognition-marking__dialog {
+	--frame: 8px;
+	--title: 34px;
+	--side: 320px;
+	/* The room for the photo, see FaceMarkingStage: the window, less the frame
+	   around and inside the dialog and what is beside the photo, or above it. */
+	--face-stage-max-width: calc(100vw - 5 * var(--frame) - var(--side));
+	--face-stage-max-height: calc(100vh - 5 * var(--frame) - var(--title));
 	position: relative;
 	display: flex;
 	flex-direction: column;
+	gap: var(--frame);
 	box-sizing: border-box;
-	width: min(1200px, calc(100vw - 24px));
-	max-height: calc(100vh - 24px);
-	padding: 12px 16px 16px;
+	max-width: calc(100vw - 2 * var(--frame));
+	max-height: calc(100vh - 2 * var(--frame));
+	padding: var(--frame);
 	border-radius: var(--border-radius-large, 10px);
 	background: var(--color-main-background);
 	color: var(--color-main-text);
@@ -502,18 +524,25 @@ export default {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 8px;
+	height: var(--title);
 }
 
 .facerecognition-marking__header h2 {
 	margin: 0;
-	font-size: 1.3em;
+	font-size: 1.15em;
+	line-height: var(--title);
+}
+
+/* The buttons are placed by the rows they are in, without the margin every
+   button of the page has; the type is named to outweigh the rule of the page. */
+.facerecognition-marking__dialog button[type="button"] {
+	margin: 0;
 }
 
 .facerecognition-marking__close {
-	width: 34px;
-	height: 34px;
-	margin: 0;
+	width: var(--title);
+	height: var(--title);
+	min-height: 0;
 	border: none;
 	background-color: transparent;
 	cursor: pointer;
@@ -521,31 +550,44 @@ export default {
 
 .facerecognition-marking__content {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 320px;
-	gap: 12px 16px;
-	min-height: 120px;
-	overflow-y: auto;
-}
-
-.facerecognition-marking__content > .facerecognition-marking-note {
-	grid-column: 1 / -1;
+	grid-template-columns: auto var(--side);
+	gap: var(--frame);
+	min-height: 0;
 }
 
 .facerecognition-marking__stage {
 	position: relative;
-	min-width: 0;
 }
 
+/* The photo stays where it is; what is beside it scrolls when it is longer. */
 .facerecognition-marking__side {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 10px;
+	box-sizing: border-box;
 	min-width: 0;
+	max-height: var(--face-stage-max-height);
+	padding: 2px 4px;
+	overflow-y: auto;
 }
 
+/* On a narrow screen the photo is above the rest, and all of it scrolls. */
 @media (max-width: 800px) {
+	.facerecognition-marking__dialog {
+		--face-stage-max-width: calc(100vw - 4 * var(--frame));
+		--face-stage-max-height: 55vh;
+	}
+
 	.facerecognition-marking__content {
 		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		overflow-y: auto;
+	}
+
+	.facerecognition-marking__side {
+		width: 100%;
+		max-height: none;
+		overflow-y: visible;
 	}
 }
 
@@ -561,11 +603,15 @@ export default {
 	gap: 8px;
 }
 
-.facerecognition-marking__actions {
+/* A row of buttons as wide as the field above it, however many they are. */
+.facerecognition-marking-actions {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 4px;
+	gap: 6px;
+}
+
+.facerecognition-marking-actions button {
+	flex: 1 1 auto;
 }
 
 .facerecognition-marking-note {
@@ -628,33 +674,35 @@ export default {
 	gap: 5px;
 }
 
-/* The same colours and lines as the boxes on the photo, see FaceMarkingStage. */
-.facerecognition-marking__swatch {
+/* A box of the photo in small, see boxClasses(): the same colours and lines
+   as in FaceMarkingStage. */
+.facerecognition-marking-swatch {
 	display: inline-block;
+	flex: none;
 	box-sizing: content-box;
 	width: 16px;
 	height: 10px;
 	border: 2px solid #95a5a6;
 }
 
-.facerecognition-marking__swatch.origin-auto {
+.facerecognition-marking-swatch.origin-auto {
 	border-color: #2ecc71;
 }
 
-.facerecognition-marking__swatch.origin-manual {
+.facerecognition-marking-swatch.origin-manual {
 	border-color: #f1c40f;
 }
 
-.facerecognition-marking__swatch.line-pending {
+.facerecognition-marking-swatch.clustering-pending {
 	border-style: dashed;
 }
 
-.facerecognition-marking__swatch.line-excluded {
+.facerecognition-marking-swatch.clustering-excluded {
 	border-style: dotted;
 	border-width: 3px;
 }
 
-.facerecognition-marking__swatch.ignored {
+.facerecognition-marking-swatch.ignored {
 	border: 1px dotted #95a5a6;
 	opacity: 0.6;
 }

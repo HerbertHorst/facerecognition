@@ -4,7 +4,7 @@
   - @license AGPL-3.0-or-later
   -->
 <template>
-	<div class="face-marking-stage">
+	<div class="face-marking-stage" :style="{ '--ratio': ratio }">
 		<div ref="viewport"
 			class="viewport"
 			:class="{ 'can-draw': drawingEnabled, panning: !!pan }"
@@ -24,7 +24,7 @@
 					:src="src"
 					alt=""
 					draggable="false"
-					@load="resetView"
+					@load="onLoad"
 					@error="$emit('image-error')">
 
 				<div v-for="region in regions"
@@ -53,21 +53,26 @@
 			</div>
 		</div>
 
+		<!-- On the photo, but not in what is zoomed: they stay where they are. -->
 		<div class="zoom-controls">
 			<button type="button"
 				:aria-label="t('facerecognition', 'Zoom out')"
+				:title="t('facerecognition', 'Zoom out')"
 				:disabled="scale <= minScale"
 				@click="zoomBy(1 / zoomStep)">
 				−
 			</button>
-			<span class="zoom-level">{{ Math.round(scale * 100) }} %</span>
 			<button type="button"
 				:aria-label="t('facerecognition', 'Zoom in')"
+				:title="t('facerecognition', 'Zoom in')"
 				:disabled="scale >= maxScale"
 				@click="zoomBy(zoomStep)">
 				+
 			</button>
-			<button type="button" :disabled="scale === minScale" @click="resetView">
+			<button type="button"
+				:title="t('facerecognition', 'Show the whole photo')"
+				:disabled="scale === minScale"
+				@click="resetView">
 				{{ t('facerecognition', 'Fit') }}
 			</button>
 		</div>
@@ -79,6 +84,8 @@ import { translate as t } from '@nextcloud/l10n'
 
 import { rectFromPoints, toCss } from '../services/faceMarking.js'
 
+/** The shape of the stage until the photo is there, as width by height */
+const DEFAULT_RATIO = 3 / 2
 const MIN_SCALE = 1
 const MAX_SCALE = 8
 const ZOOM_STEP = 1.5
@@ -137,6 +144,8 @@ export default {
 
 	data() {
 		return {
+			/** The width of the photo by its height: the stage takes its shape */
+			ratio: DEFAULT_RATIO,
 			scale: MIN_SCALE,
 			tx: 0,
 			ty: 0,
@@ -183,6 +192,14 @@ export default {
 	methods: {
 		select(faceId, event) {
 			this.$emit('select', faceId, event.ctrlKey || event.metaKey)
+		},
+
+		onLoad() {
+			const { naturalWidth, naturalHeight } = this.$refs.image
+			if (naturalWidth && naturalHeight) {
+				this.ratio = naturalWidth / naturalHeight
+			}
+			this.resetView()
 		},
 
 		resetView() {
@@ -414,19 +431,17 @@ export default {
 </script>
 
 <style scoped>
+/* As large as the room the dialog leaves for it, in the shape of the photo. */
 .face-marking-stage {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	max-width: 100%;
+	position: relative;
+	width: min(var(--face-stage-max-width, 100%), calc(var(--face-stage-max-height, 55vh) * var(--ratio)));
 }
 
 .viewport {
 	position: relative;
-	display: inline-block;
-	max-width: 100%;
+	aspect-ratio: var(--ratio);
 	overflow: hidden;
+	border-radius: var(--border-radius, 4px);
 	user-select: none;
 	touch-action: none;
 	background: var(--color-background-dark);
@@ -447,14 +462,15 @@ export default {
 
 .content {
 	position: relative;
+	width: 100%;
+	height: 100%;
 	transform-origin: 0 0;
 }
 
 .photo {
 	display: block;
-	max-width: 100%;
-	max-height: 55vh;
-	height: auto;
+	width: 100%;
+	height: 100%;
 	pointer-events: none;
 }
 
@@ -473,7 +489,7 @@ export default {
 	border: var(--px) dashed rgba(52, 152, 219, 0.6);
 }
 
-/* The region the pointer is on in the list below the photo, to see which it is. */
+/* The region the pointer is on in the list beside the photo, to see which it is. */
 .region-box.highlighted {
 	border: calc(3 * var(--px)) solid #3498db;
 	background: rgba(52, 152, 219, 0.15);
@@ -519,15 +535,26 @@ export default {
 	opacity: 0.55;
 }
 
-.face-box.existing.ignored:hover,
-.face-box.existing.ignored.selected {
+/* A selected face keeps its colour and its line, in a white frame, and all
+   that is not selected steps back: there is no doubt which face is meant. */
+.face-box.existing.selected {
+	border-width: calc(3 * var(--px));
+	box-shadow: 0 0 0 calc(2 * var(--px)) #fff, 0 0 0 calc(3 * var(--px)) rgba(0, 0, 0, 0.6);
+}
+
+.content:has(.face-box.selected) .face-box.existing:not(.selected),
+.content:has(.face-box.selected) .region-box {
+	opacity: 0.55;
+}
+
+.face-box.existing.ignored.selected,
+.content .face-box.existing:not(.selected):hover {
 	opacity: 1;
 }
 
-.face-box.existing.selected,
 .face-box.existing:focus-visible {
-	outline: none;
-	box-shadow: 0 0 0 calc(2 * var(--px)) rgba(230, 126, 34, 0.9), 0 0 0 calc(4 * var(--px)) rgba(0, 0, 0, 0.4);
+	outline: calc(2 * var(--px)) solid var(--color-primary-element);
+	outline-offset: calc(4 * var(--px));
 }
 
 .face-box .label {
@@ -543,20 +570,47 @@ export default {
 	white-space: nowrap;
 }
 
+.face-box.selected .label {
+	bottom: -1.6em;
+	background: #fff;
+	color: #000;
+	font-weight: bold;
+}
+
 .face-box.drawing {
 	border: calc(2 * var(--px)) dashed #3498db;
 	background: rgba(52, 152, 219, 0.15);
 }
 
+/* Dark and see-through, like the labels of the faces: readable on any photo. */
 .zoom-controls {
+	position: absolute;
+	right: 8px;
+	bottom: 8px;
 	display: flex;
-	align-items: center;
-	gap: 4px;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--border-radius-large, 10px);
+	background: rgba(0, 0, 0, 0.65);
 }
 
-.zoom-controls .zoom-level {
-	min-width: 4em;
-	text-align: center;
-	opacity: 0.8;
+.zoom-controls button {
+	min-width: 30px;
+	min-height: 30px;
+	padding: 0 8px;
+	border: none;
+	border-radius: var(--border-radius, 4px);
+	background: transparent;
+	color: #fff;
+	font-weight: bold;
+}
+
+.zoom-controls button:hover:not(:disabled),
+.zoom-controls button:focus-visible {
+	background: rgba(255, 255, 255, 0.25);
+}
+
+.zoom-controls button:disabled {
+	opacity: 0.4;
 }
 </style>

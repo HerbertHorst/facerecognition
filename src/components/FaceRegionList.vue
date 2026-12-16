@@ -123,12 +123,18 @@ export default {
 	list-style: none;
 }
 
+/* The text starts where the heading does; what shows the entry the pointer is on reaches a little further. */
 .face-regions li {
 	display: flex;
 	align-items: center;
 	gap: 6px;
+	margin: 0 -4px;
 	padding: 2px 4px;
 	border-radius: var(--border-radius, 4px);
+}
+
+.face-regions button {
+	flex: none;
 }
 
 .face-regions li:hover,
@@ -138,5 +144,6 @@ export default {
 
 .face-regions .text {
 	flex: 1;
+	font-size: 0.9em;
 }
 </style>

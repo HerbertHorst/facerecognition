@@ -98,7 +98,7 @@ function originText(face) {
 		return t('facerecognition', 'Marked by hand.')
 	}
 	return face.manualState === 'confirmed'
-		? t('facerecognition', 'Marked by hand, and found by the analysis since.')
+		? t('facerecognition', 'Found by the analysis, after it was marked by hand.')
 		: t('facerecognition', 'Found by the analysis.')
 }
 
@@ -115,7 +115,7 @@ function participationText(face, limits, manualSearch) {
 	}
 	if (face.clustering === 'pending') {
 		return manualSearch
-			? t('facerecognition', 'The marked area is searched for a face on the next run of the analysis.')
+			? t('facerecognition', 'Waiting: the next run of the analysis looks for the face in this marking.')
 			: t('facerecognition', 'A marking on this photo only: the administrator has not enabled the search of marked areas.')
 	}
 
@@ -161,6 +161,17 @@ export function describe(face, limits, manualSearch) {
 }
 
 /**
+ * The colour and the line of a face: where it came from, and whether it takes
+ * part in the recognition. The box on the photo, the heading of the face
+ * selected and the legend are all drawn from these.
+ *
+ * @param {object} face a face of the photo
+ */
+export function boxClasses(face) {
+	return [`origin-${face.origin}`, `clustering-${face.clustering}`, { ignored: face.ignored }]
+}
+
+/**
  * A face as the photo draws it.
  *
  * @param {object} face a face of the photo
@@ -173,11 +184,7 @@ export function stageFaceOf(face, image, limits, manualSearch, selected) {
 	return {
 		id: face.id,
 		rect: fractionsOf(face, image),
-		classes: [
-			`origin-${face.origin}`,
-			`clustering-${face.clustering}`,
-			{ ignored: face.ignored, selected },
-		],
+		classes: [...boxClasses(face), { selected }],
 		title: [nameOf(face), ...describe(face, limits, manualSearch)].join(' '),
 		// An ignored face is only a faint box, without a label that would
 		// clutter the photo. Marked by hand shows without colours too.
