@@ -258,7 +258,8 @@ export function confirmDeleteAll(cost, options) {
  * The question before the analysis of the own account is switched off.
  *
  * @param {object} options { backup: whether the checkbox to write a backup
- *  first is ticked at first }
+ *  first is ticked at first, xmp: whether names this app wrote stay in the
+ *  photos }
  * @return {Promise<object|null>} { backup }
  */
 export function confirmDisable(options) {

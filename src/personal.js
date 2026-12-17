@@ -12,7 +12,7 @@ import {
     writeSafetyBackup,
 } from './settingsDialogs.js';
 import { CHANGED, NAMES_CHANGED, mountBackupSection } from './backupSection.js';
-import { mountXmpSection, xmpIsOn } from './xmpSection.js';
+import { mountXmpSection, xmpNamesStay } from './xmpSection.js';
 
 (function (OC, window) {
 'use strict';
@@ -575,7 +575,7 @@ View.prototype = {
                 }
                 // Stays on until the user confirmed, with their password.
                 enableEl.checked = true;
-                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson), xmp: await xmpIsOn() });
+                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson), xmp: await xmpNamesStay() });
                 if (answer === null) return;
                 if (!(await confirmPassword())) {
                     showInfo(t('facerecognition', 'Nothing was changed.'));

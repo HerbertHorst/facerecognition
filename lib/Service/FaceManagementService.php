@@ -151,6 +151,19 @@ class FaceManagementService {
 	}
 
 	/**
+	 * Deletes all data of an account that is deleted, the record of what
+	 * was written into the photos too: the photos are gone with it.
+	 *
+	 * @param string $userId
+	 *
+	 * @return void
+	 */
+	public function deleteUser(string $userId): void {
+		$this->resetAllForUser($userId);
+		$this->xmpMapper->deleteUser($userId);
+	}
+
+	/**
 	 * Deletes all faces, images and persons found for a given user.
 	 *
 	 * @param string $user ID of user to execute resetting for
@@ -163,8 +176,12 @@ class FaceManagementService {
 		$this->waitlistMapper->deleteUser($userId);
 		$this->importMapper->deleteUser($userId);
 		// What was written into the photos stays there: it is the user's
-		// now, and the app no longer knows it wrote it.
-		$this->xmpMapper->deleteUser($userId);
+		// now, and the app no longer knows it wrote it. Unless the user
+		// asked to take it out: that needs no analysis, and the job still
+		// does it.
+		if ($this->settingsService->getUserXmp($userId) !== SettingsService::XMP_REMOVE) {
+			$this->xmpMapper->deleteUser($userId);
+		}
 		$this->faceMapper->deleteUserFaces($userId);
 		$this->clusterMapper->deleteUserClusters($userId);
 		$this->personMapper->deleteUserPersons($userId);

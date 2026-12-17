@@ -21,6 +21,7 @@ namespace OCA\FaceRecognition\Tests\Integration;
 
 use OC\Files\View;
 
+use OCA\FaceRecognition\BackgroundJob\Tasks\DisabledUserRemovalTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\WaitlistTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\XmpTask;
 use OCA\FaceRecognition\Db\ClusterMapper;
@@ -34,6 +35,7 @@ use OCA\FaceRecognition\Helper\ImageMeta;
 use OCA\FaceRecognition\Helper\JpegXmp;
 use OCA\FaceRecognition\Helper\XmpRegions;
 use OCA\FaceRecognition\Service\BackupService;
+use OCA\FaceRecognition\Service\FaceManagementService;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ImportService;
 use OCA\FaceRecognition\Service\RegroupService;
@@ -460,7 +462,63 @@ class XmpTest extends ManualFaceIntegrationTestCase {
 		$this->assertTrue((new View('/' . $this->uid() . '/files'))->file_exists('anna.jpg.xmp'));
 	}
 
+	public function testSwitchingTheAnalysisOffLeavesTheNamesInThePhotos(): void {
+		$this->photoOfAnna('anna.jpg');
+		$this->settings()->setUserXmp($this->uid(), SettingsService::XMP_SIDECAR);
+		$this->xmp()->run($this->uid());
+
+		$this->settings()->setUserEnabled(false, $this->uid());
+		$this->runTask(DisabledUserRemovalTask::class);
+		$this->runTask(XmpTask::class);
+
+		$this->assertSame(['Anna'], XmpRegions::read($this->content('anna.jpg.xmp'))['names'],
+			'The names stay, as the dialog of switching off says');
+		$this->assertSame([], $this->xmpMapper()->findByUser($this->uid()), 'And the app forgets it wrote them');
+	}
+
+	public function testSwitchingTheAnalysisOffStillTakesOutWhatTheUserAskedToTakeOut(): void {
+		$this->photoOfAnna('anna.jpg');
+		$this->settings()->setUserXmp($this->uid(), SettingsService::XMP_SIDECAR);
+		$this->xmp()->run($this->uid());
+
+		// Take the names out, then switch the analysis off, before the job
+		// ran: the analysis data goes first, on the next run.
+		$this->settings()->setUserXmp($this->uid(), SettingsService::XMP_REMOVE);
+		$this->settings()->setUserEnabled(false, $this->uid());
+		$this->runTask(DisabledUserRemovalTask::class);
+		$this->assertSame(0, $this->images()->countUserImages($this->uid(), $this->settings()->getCurrentFaceModel()),
+			'The analysis data is gone');
+		$this->runTask(XmpTask::class);
+
+		$this->assertFalse((new View('/' . $this->uid() . '/files'))->file_exists('anna.jpg.xmp'),
+			'The sidecar of the app is taken out all the same');
+		$this->assertSame(SettingsService::XMP_OFF, $this->settings()->getUserXmp($this->uid()));
+		$this->assertSame([], $this->xmpMapper()->findByUser($this->uid()));
+	}
+
+	public function testADeletedAccountLeavesNothingBehind(): void {
+		$this->photoOfAnna('anna.jpg');
+		$this->settings()->setUserXmp($this->uid(), SettingsService::XMP_SIDECAR);
+		$this->xmp()->run($this->uid());
+		$this->settings()->setUserXmp($this->uid(), SettingsService::XMP_REMOVE);
+
+		$this->container->query(FaceManagementService::class)->deleteUser($this->uid());
+
+		$this->assertSame([], $this->xmpMapper()->findByUser($this->uid()),
+			'Nothing is kept to take out of photos that are gone');
+	}
+
 	// --- Helpers ------------------------------------------------------------
+
+	private function runTask(string $class): void {
+		$this->context->user = $this->user;
+		foreach ($this->container->query($class)->execute($this->context) as $_) {
+		}
+	}
+
+	private function xmpMapper(): XmpMapper {
+		return $this->container->query(XmpMapper::class);
+	}
 
 	private function export(): array {
 		$result = $this->container->query(BackupService::class)->export($this->uid());

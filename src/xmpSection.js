@@ -58,15 +58,21 @@ async function call(method, body) {
 }
 
 /**
- * Whether the names are written into the photos right now, for the dialogs
- * that delete names. False when that cannot be said.
+ * Whether names this app wrote are in the photos and stay there when the
+ * analysis is switched off, for its dialog. Not when they are being taken
+ * out: that goes on without the analysis. False when that cannot be said.
  *
  * @return {Promise<boolean>}
  */
-export async function xmpIsOn() {
+export async function xmpNamesStay() {
     try {
         const status = await call('GET');
-        return status.mode === XMP_SIDECAR || status.mode === XMP_EMBEDDED;
+        if (isOn(status.mode)) {
+            return true;
+        }
+        // Left in the photos after "Off": switching the analysis off makes
+        // the app forget them, so they cannot be taken out any more.
+        return status.mode === XMP_OFF && status.written + countOf(status.stuck || {}) > 0;
     } catch (e) {
         return false;
     }
