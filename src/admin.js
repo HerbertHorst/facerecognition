@@ -11,6 +11,9 @@ import {
     chooseRegroup,
     confirmDeleteAll,
     confirmPassword,
+    ask,
+    el,
+    paragraph,
     writeSafetyBackup,
 } from './settingsDialogs.js';
 
@@ -430,11 +433,70 @@ import {
     }
 
     /*
+     * The previous model: how far its names came along, and deleting its
+     * data once they did.
+     */
+    function loadPreviousModel() {
+        const box = $('#fr-previous-model');
+        if (!box) return;
+        getJson(OC.generateUrl('/apps/facerecognition/model-transfer')).then((data) => {
+            renderPreviousModel(box, data.previous);
+        }).catch(() => {
+            box.replaceChildren();
+        });
+    }
+
+    function renderPreviousModel(box, previous) {
+        box.replaceChildren();
+        if (!previous) return;
+        const name = previous.name ? previous.name + ' (' + previous.model + ')' : String(previous.model);
+        box.appendChild(paragraph(t('facerecognition', 'Previous model: {model}. Its data stays until you delete it, so that switching back finds everything: {images} photos.', {
+            model: name,
+            images: previous.images,
+        })));
+        if (!previous.done) {
+            box.appendChild(paragraph(t('facerecognition', 'The names come along into the current model photo by photo, as it analyzes them: {analyzed} of {total} photos. Once it is through, you can delete the data of the previous model here.', {
+                analyzed: previous.analyzed,
+                total: previous.total,
+            }), 'settings-hint'));
+            return;
+        }
+        box.appendChild(paragraph(t('facerecognition', 'The current model analyzed all photos, and the names came along. Whatever still waits for the user is in the personal settings of each account.'), 'settings-hint'));
+        const button = el('button', { type: 'button', text: t('facerecognition', 'Delete the data of the previous model …') });
+        button.addEventListener('click', () => deletePreviousModel(box, previous, name));
+        box.appendChild(button);
+    }
+
+    async function deletePreviousModel(box, previous, name) {
+        const sure = await ask(t('facerecognition', 'Delete the data of the previous model?'), [
+            paragraph(t('facerecognition', 'The faces and groups of model {model} are deleted in every account, with the names given there. The current model keeps its own, names included.', { model: name })),
+            paragraph(t('facerecognition', 'Switching back to it afterwards means analyzing all photos again.'), 'fr-dialog-note'),
+        ], [
+            { label: t('facerecognition', 'Cancel'), value: null, kind: 'primary' },
+            { label: t('facerecognition', 'Delete for good'), value: true, kind: 'error' },
+        ]);
+        if (!sure) return;
+        if (!(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+        try {
+            await postForm(OC.generateUrl('/apps/facerecognition/model-transfer/delete-previous'), {});
+        } catch (e) {
+            showError(t('facerecognition', 'The data of the previous model could not be deleted.'));
+            return;
+        }
+        showSuccess(t('facerecognition', 'The data of the previous model is deleted.'));
+        loadPreviousModel();
+    }
+
+    /*
      * Bootstrap
      */
     function init() {
         bindSettings();
         settings.forEach(load);
+        loadPreviousModel();
 
         checkProgress();
         window.setInterval(checkProgress, 5000);

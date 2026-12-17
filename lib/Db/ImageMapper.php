@@ -187,15 +187,19 @@ class ImageMapper extends QBMapper {
 	 *
 	 * @param int $model Model to count the images of
 	 * @param bool $refinementEnabled Whether the refinement pass is enabled
+	 * @param string|null $userId Only the images of this user
 	 *
 	 * @return int Images that are left to analyze
 	 */
-	public function countRemainingImages(int $model, bool $refinementEnabled): int {
+	public function countRemainingImages(int $model, bool $refinementEnabled, ?string $userId = null): int {
 		$qb = $this->db->getQueryBuilder();
 		$query = $qb
 			->select($qb->createFunction('COUNT(' . $qb->getColumnName('id') . ')'))
 			->from($this->getTableName())
 			->where($qb->expr()->eq('model', $qb->createNamedParameter($model)));
+		if (!is_null($userId)) {
+			$query->andWhere($qb->expr()->eq('user', $qb->createNamedParameter($userId)));
+		}
 
 		$notProcessed = $qb->expr()->eq('is_processed', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL));
 		if ($refinementEnabled) {

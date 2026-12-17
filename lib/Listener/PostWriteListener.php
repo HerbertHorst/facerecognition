@@ -191,6 +191,12 @@ class PostWriteListener implements IEventListener {
 		$image->setFile($node->getId());
 		$image->setModel($modelId);
 
+		// What the other models found is from before the change: their
+		// faces stay, but are never taken over by themselves any more. Also
+		// when the current model does not know the photo yet, as right after
+		// a switch of the model.
+		$this->imageMapper->markFileChanged($owner, (int) $node->getId(), $modelId);
+
 		$imageId = $this->imageMapper->imageExists($image);
 		if ($imageId === null) {
 			// todo: can we have larger transaction with bulk insert?
@@ -201,10 +207,6 @@ class PostWriteListener implements IEventListener {
 			// back by itself where the photo is still the same picture, and
 			// waits for the user where it changed.
 			$this->rememberDecisions($owner, $imageId, $node->getPath());
-
-			// What the other models found is from before the change: their
-			// faces stay, but are never taken over by themselves any more.
-			$this->imageMapper->markFileChanged($owner, (int) $node->getId(), $modelId);
 
 			$this->imageMapper->resetImage($image);
 			// The faces the analysis found on the previous version of the image

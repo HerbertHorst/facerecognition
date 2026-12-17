@@ -31,6 +31,7 @@ use OCA\FaceRecognition\Db\ImportMapper;
 use OCA\FaceRecognition\Db\WaitlistMapper;
 use OCA\FaceRecognition\Service\BackupService;
 use OCA\FaceRecognition\Service\ImportService;
+use OCA\FaceRecognition\Service\ModelTransferService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\WaitlistService;
 
@@ -81,6 +82,7 @@ class BackupControllerTest extends TestCase {
 			$urls,
 			$this->createMock(ITimeFactory::class),
 			$l10n,
+			$this->createMock(ModelTransferService::class),
 			self::USER);
 	}
 

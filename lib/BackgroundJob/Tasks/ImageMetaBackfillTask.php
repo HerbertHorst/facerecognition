@@ -27,7 +27,6 @@ use OCA\FaceRecognition\BackgroundJob\FaceRecognitionContext;
 use OCA\FaceRecognition\Db\ImageMapper;
 
 use OCA\FaceRecognition\Helper\ImageMeta;
-use OCA\FaceRecognition\Helper\ImageUtil;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
@@ -153,12 +152,7 @@ class ImageMetaBackfillTask extends FaceRecognitionBackgroundTask {
 			if (is_null($path)) {
 				return null;
 			}
-			$size = ImageUtil::sourceSize($path);
-			if (is_null($size)) {
-				return null;
-			}
-			$layout = ImageMeta::guessedLayout(ImageMeta::readOrientation($path, $file->getMimeType()), $file->getMimeType());
-			return new ImageMeta((int) $size[0], (int) $size[1], (int) $file->getSize(), $layout['orientation'], $layout['rotated']);
+			return ImageMeta::measure($path, (int) $file->getSize(), $file->getMimeType());
 		} catch (\Throwable $e) {
 			$this->logDebug('Cannot measure the file ' . $file->getId() . ': ' . $e->getMessage());
 			return null;

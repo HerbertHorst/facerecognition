@@ -414,6 +414,38 @@ STRINGS = {
         ('%n Bild wartet auf den schnellen Durchlauf', '%n Bilder warten auf den schnellen Durchlauf'),
         ('%n Bild wartet auf den schnellen Durchlauf', '%n Bilder warten auf den schnellen Durchlauf')),
     'Skip for now': ('Vorerst überspringen', 'Vorerst überspringen'),
+    # Stage 3: changing the model
+    'Previous model: {model}. Its data stays until you delete it, so that switching back finds everything: {images} photos.': (
+        'Vorheriges Modell: {model}. Seine Daten bleiben, bis du sie löschst, damit beim Zurückwechseln alles da ist: {images} Fotos.',
+        'Vorheriges Modell: {model}. Seine Daten bleiben, bis Sie sie löschen, damit beim Zurückwechseln alles da ist: {images} Fotos.'),
+    'The names come along into the current model photo by photo, as it analyzes them: {analyzed} of {total} photos. Once it is through, you can delete the data of the previous model here.': (
+        'Die Namen kommen Foto für Foto ins aktuelle Modell mit, sobald es die Fotos analysiert: {analyzed} von {total} Fotos. Wenn es durch ist, kannst du hier die Daten des vorherigen Modells löschen.',
+        'Die Namen kommen Foto für Foto ins aktuelle Modell mit, sobald es die Fotos analysiert: {analyzed} von {total} Fotos. Wenn es durch ist, können Sie hier die Daten des vorherigen Modells löschen.'),
+    'The current model analyzed all photos, and the names came along. Whatever still waits for the user is in the personal settings of each account.': (
+        'Das aktuelle Modell hat alle Fotos analysiert, und die Namen sind mitgekommen. Was noch auf eine Entscheidung wartet, steht in den persönlichen Einstellungen des jeweiligen Kontos.',
+        'Das aktuelle Modell hat alle Fotos analysiert, und die Namen sind mitgekommen. Was noch auf eine Entscheidung wartet, steht in den persönlichen Einstellungen des jeweiligen Kontos.'),
+    'Delete the data of the previous model …': ('Daten des vorherigen Modells löschen …', 'Daten des vorherigen Modells löschen …'),
+    'Delete the data of the previous model?': ('Daten des vorherigen Modells löschen?', 'Daten des vorherigen Modells löschen?'),
+    'The faces and groups of model {model} are deleted in every account, with the names given there. The current model keeps its own, names included.': (
+        'Die Gesichter und Gruppen von Modell {model} werden in allen Konten gelöscht, mit den dort vergebenen Namen. Das aktuelle Modell behält seine eigenen, samt Namen.',
+        'Die Gesichter und Gruppen von Modell {model} werden in allen Konten gelöscht, mit den dort vergebenen Namen. Das aktuelle Modell behält seine eigenen, samt Namen.'),
+    'Switching back to it afterwards means analyzing all photos again.': (
+        'Wer danach zu diesem Modell zurückwechselt, muss alle Fotos neu analysieren lassen.',
+        'Wer danach zu diesem Modell zurückwechselt, muss alle Fotos neu analysieren lassen.'),
+    'The data of the previous model could not be deleted.': (
+        'Die Daten des vorherigen Modells konnten nicht gelöscht werden.',
+        'Die Daten des vorherigen Modells konnten nicht gelöscht werden.'),
+    'The data of the previous model is deleted.': ('Die Daten des vorherigen Modells sind gelöscht.', 'Die Daten des vorherigen Modells sind gelöscht.'),
+    'The names from the previous model are being carried over: {analyzed} of {total} photos are analyzed with the new model.': (
+        'Die Namen aus dem vorherigen Modell werden übernommen: {analyzed} von {total} Fotos sind mit dem neuen Modell analysiert.',
+        'Die Namen aus dem vorherigen Modell werden übernommen: {analyzed} von {total} Fotos sind mit dem neuen Modell analysiert.'),
+    'Carried over from the previous model on {date}:': ('Aus dem vorherigen Modell übernommen am {date}:', 'Aus dem vorherigen Modell übernommen am {date}:'),
+    'The names from the previous model are being carried over': (
+        'Die Namen aus dem vorherigen Modell werden übernommen',
+        'Die Namen aus dem vorherigen Modell werden übernommen'),
+    '{analyzed} of {total} photos are analyzed with the new model. The names come along photo by photo.': (
+        '{analyzed} von {total} Fotos sind mit dem neuen Modell analysiert. Die Namen kommen Foto für Foto mit.',
+        '{analyzed} von {total} Fotos sind mit dem neuen Modell analysiert. Die Namen kommen Foto für Foto mit.'),
 }
 
 

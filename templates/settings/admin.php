@@ -89,6 +89,7 @@
 			<span class="status success<?php if(!($_['is-configured'])):?> error<?php endif;?>"></span>
 		</h3>
 		<p><?php p($l->t('Current model:'));?> <em><?php p($_['model-version']);?></em></p>
+		<div id="fr-previous-model"></div>
 		<p><?php p($l->t('Maximum memory assigned for image processing:'));?> <em><?php p($_['assigned-memory']);?></em></p>
 		<p><span><?php p($_['resume']); ?></span></p>
 		<br>

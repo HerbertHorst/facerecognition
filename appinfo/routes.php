@@ -154,6 +154,16 @@ return ['routes' =>
 		'verb' => 'POST'
 	],
 	[
+		'name' => 'model_transfer#status',
+		'url'  => '/model-transfer',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'model_transfer#deletePrevious',
+		'url'  => '/model-transfer/delete-previous',
+		'verb' => 'POST'
+	],
+	[
 		'name' => 'backup#status',
 		'url'  => '/backup',
 		'verb' => 'GET'

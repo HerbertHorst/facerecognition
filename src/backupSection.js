@@ -306,6 +306,16 @@ export class BackupSection {
 
     renderImport(root) {
         const status = this.status;
+        if (status.transfer) {
+            root.appendChild(el('p', { class: 'fr-backup-import' }, [
+                el('span', { class: 'icon-loading-small' }),
+                document.createTextNode(t('facerecognition', 'The names from the previous model are being carried over: {analyzed} of {total} photos are analyzed with the new model.', {
+                    analyzed: status.transfer.analyzed,
+                    total: status.transfer.total,
+                })),
+            ]));
+            return;
+        }
         if (status.waitlist.new > 0) {
             root.appendChild(el('p', { class: 'fr-backup-import' }, [
                 el('span', { class: 'icon-loading-small' }),
@@ -325,10 +335,10 @@ export class BackupSection {
         if (last.skipped > 0) {
             parts.push(n('facerecognition', '%n left out', '%n left out', last.skipped));
         }
-        root.appendChild(paragraph(t('facerecognition', 'Import of {file} on {date}:', {
-            file: fileName(last.source),
-            date: formatTime(last.created_at),
-        }) + ' ' + parts.join(', ') + '.', 'fr-backup-import'));
+        const title = last.model
+            ? t('facerecognition', 'Carried over from the previous model on {date}:', { date: formatTime(last.created_at) })
+            : t('facerecognition', 'Import of {file} on {date}:', { file: fileName(last.source), date: formatTime(last.created_at) });
+        root.appendChild(paragraph(title + ' ' + parts.join(', ') + '.', 'fr-backup-import'));
     }
 
     renderWaitlist(root) {

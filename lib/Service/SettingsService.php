@@ -157,6 +157,15 @@ class SettingsService {
 	/** When the waitlist of the user was last looked through whole */
 	const USER_WAITLIST_CHECKED_KEY = 'waitlist_checked';
 
+	/** The model that was the current one before the last switch */
+	const PREVIOUS_MODEL_KEY = 'previous_model';
+
+	/** How many times the model was switched: the decisions are carried over once a switch */
+	const MODEL_SWITCH_KEY = 'model_switch';
+
+	/** The switch whose decisions were carried over into the current model for the user */
+	const USER_MODEL_TRANSFER_KEY = 'model_transfer';
+
 	/** Define if for some reason need remove old images */
 	const STALE_IMAGES_REMOVAL_NEEDED_KEY = 'stale_images_removal_needed';
 	const DEFAULT_STALE_IMAGES_REMOVAL_NEEDED = 'false';
@@ -456,6 +465,34 @@ class SettingsService {
 
 	public function setCurrentFaceModel(int $model): void {
 		$this->config->setAppValue(Application::APP_NAME, self::CURRENT_MODEL_KEY, strval($model));
+	}
+
+	/**
+	 * The model that was the current one before the last switch, -1 when
+	 * the model was never switched.
+	 */
+	public function getPreviousFaceModel(): int {
+		return intval($this->config->getAppValue(Application::APP_NAME, self::PREVIOUS_MODEL_KEY, strval(self::FALLBACK_CURRENT_MODEL)));
+	}
+
+	public function setPreviousFaceModel(int $model): void {
+		$this->config->setAppValue(Application::APP_NAME, self::PREVIOUS_MODEL_KEY, strval($model));
+	}
+
+	public function getModelSwitch(): int {
+		return intval($this->config->getAppValue(Application::APP_NAME, self::MODEL_SWITCH_KEY, '0'));
+	}
+
+	public function setModelSwitch(int $switch): void {
+		$this->config->setAppValue(Application::APP_NAME, self::MODEL_SWITCH_KEY, strval($switch));
+	}
+
+	public function getUserModelTransfer(string $userId): string {
+		return $this->config->getUserValue($userId, Application::APP_NAME, self::USER_MODEL_TRANSFER_KEY, '');
+	}
+
+	public function setUserModelTransfer(string $userId, string $switch): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_MODEL_TRANSFER_KEY, $switch);
 	}
 
 	public function getAnalysisImageArea(): int {

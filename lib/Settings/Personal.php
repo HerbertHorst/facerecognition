@@ -12,6 +12,7 @@ use OCP\Settings\ISettings;
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\ImportMapper;
 
+use OCA\FaceRecognition\Service\ModelTransferService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 class Personal implements ISettings {
@@ -33,13 +34,18 @@ class Personal implements ISettings {
 
 	protected ?string $userId;
 
+	/** @var ModelTransferService */
+	protected $modelTransfer;
+
 	public function __construct(IEventDispatcher $eventDispatcher,
 	                            IInitialState    $initialState,
 	                            ClusterMapper    $clusterMapper,
 	                            SettingsService  $settingsService,
 	                            ImportMapper     $importMapper,
+	                            ModelTransferService $modelTransfer,
 	                            string           $userId)
 	{
+		$this->modelTransfer = $modelTransfer;
 		$this->eventDispatcher = $eventDispatcher;
 		$this->initialState = $initialState;
 		$this->clusterMapper = $clusterMapper;
@@ -97,6 +103,8 @@ class Personal implements ISettings {
 
 		$this->initialState->provideInitialState('user-enabled', $userEnabled);
 		$this->initialState->provideInitialState('has-unamed', $unamedCount > 0);
+		// The names of the previous model come along, photo by photo.
+		$this->initialState->provideInitialState('model-transfer', $userEnabled ? $this->modelTransfer->progress($this->userId) : null);
 		$this->initialState->provideInitialState('has-hidden', $hiddenCount > 0);
 
 		$this->eventDispatcher->dispatch(LoadViewer::class, new LoadViewer());

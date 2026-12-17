@@ -35,6 +35,7 @@ use OCA\FaceRecognition\Db\ImportMapper;
 use OCA\FaceRecognition\Db\WaitlistMapper;
 use OCA\FaceRecognition\Service\BackupService;
 use OCA\FaceRecognition\Service\ImportService;
+use OCA\FaceRecognition\Service\ModelTransferService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\WaitlistService;
 
@@ -71,6 +72,9 @@ class BackupController extends Controller {
 	/** @var IRootFolder */
 	private $rootFolder;
 
+	/** @var ModelTransferService */
+	private $modelTransfer;
+
 	/** @var IURLGenerator */
 	private $urlGenerator;
 
@@ -95,9 +99,12 @@ class BackupController extends Controller {
 	                            IURLGenerator   $urlGenerator,
 	                            ITimeFactory    $timeFactory,
 	                            IL10N           $l10n,
+	                            ModelTransferService $modelTransfer,
 	                            $userId)
 	{
 		parent::__construct($appName, $request);
+
+		$this->modelTransfer   = $modelTransfer;
 
 		$this->backupService   = $backupService;
 		$this->importService   = $importService;
@@ -122,7 +129,13 @@ class BackupController extends Controller {
 		$import = $this->importMapper->findLast($this->userId);
 		if (!is_null($import)) {
 			$import['waitlist'] = $this->waitlistMapper->countByState($this->userId, $import['id']);
+			// Carried over from the previous model, not imported from a file.
+			$import['model'] = ModelTransferService::modelOf((string) $import['source']);
 		}
+		// While the names of the previous model come along, what waits for
+		// its photo waits for the analysis, which is still going on: nothing
+		// to ask about yet.
+		$transfer = $this->modelTransfer->progress($this->userId);
 
 		return new JSONResponse([
 			'enabled' => $this->settingsService->getUserEnabled($this->userId),
@@ -134,8 +147,11 @@ class BackupController extends Controller {
 			],
 			'folder' => BackupService::FOLDER,
 			'import' => $import,
+			'transfer' => $transfer,
 			'waitlist' => $this->waitlistMapper->countByState($this->userId),
-			'old' => $this->waitlistMapper->countOld($this->userId, $this->timeFactory->getTime() - WaitlistService::KEEP_ASKING_AFTER),
+			'old' => is_null($transfer)
+				? $this->waitlistMapper->countOld($this->userId, $this->timeFactory->getTime() - WaitlistService::KEEP_ASKING_AFTER)
+				: 0,
 		]);
 	}
 

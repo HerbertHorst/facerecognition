@@ -89,7 +89,7 @@ class FaceMapper extends QBMapper {
 		// and the state of a marking, so that it cannot disagree with what the
 		// clustering really does.
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'manual_state', 'box_adjusted', 'creation_time')
+		$qb->select('f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'is_detached', 'manual_state', 'box_adjusted', 'creation_time')
 			->from($this->getTableName(), 'f')
 			->innerJoin('f', 'facerecog_images' ,'i', $qb->expr()->eq('f.image', 'i.id'))
 			->where($qb->expr()->eq('i.user', $qb->createParameter('user_id')))
@@ -943,6 +943,8 @@ class FaceMapper extends QBMapper {
 				// What says the user put the face there, see Face::marked()
 				// and Face::foundInRegion(). A face of the analysis has none.
 				'is_manual' => $qb->createNamedParameter((bool) $face->isManual, IQueryBuilder::PARAM_BOOL),
+				// Taken out of a person by the user: only face:migrate carries it over.
+				'is_detached' => $qb->createNamedParameter((bool) $face->isDetached, IQueryBuilder::PARAM_BOOL),
 				'manual_state' => $qb->createNamedParameter($face->manualState),
 				'box_adjusted' => is_null($face->boxAdjusted)
 					? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)

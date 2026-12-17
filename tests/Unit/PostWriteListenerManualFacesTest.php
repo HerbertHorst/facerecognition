@@ -139,7 +139,24 @@ class PostWriteListenerManualFacesTest extends TestCase {
 
 		$this->write();
 
-		$this->assertSame(['remember', 'others', 'reset'], $calls);
+		// The other models are marked first, since a photo new to the
+		// current model has no decisions to keep. Their rows are not the one
+		// the decisions are read from.
+		$this->assertSame(['others', 'remember', 'reset'], $calls);
+	}
+
+	/**
+	 * Right after a switch of the model, the current one does not know the
+	 * photo yet: what the previous model found on it is still from before
+	 * the change, and must not come along by itself.
+	 */
+	public function testAPhotoNewToTheCurrentModelMarksTheOtherModelsToo() {
+		$this->imageMapper->method('imageExists')->willReturn(null);
+		$this->imageMapper->expects($this->once())->method('markFileChanged')->with('alice', 500, 1);
+		$this->imageMapper->expects($this->once())->method('insert');
+		$this->waitlistService->expects($this->never())->method('rememberImage');
+
+		$this->write();
 	}
 
 	/**

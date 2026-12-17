@@ -232,6 +232,24 @@ ul.autocomplete mark {
 	background: var(--color-primary-element-light, rgba(0, 106, 163, .08));
 }
 
+/* Personal settings: the names of the previous model come along */
+
+.fr-transfer-note {
+	margin: 12px 0;
+	padding: 8px 12px;
+	border-left: 4px solid var(--color-primary-element, #0082c9);
+	background: var(--color-primary-element-light, #e6f3fa);
+	border-radius: var(--border-radius, 3px);
+}
+
+.fr-transfer-note p {
+	margin: 0;
+}
+
+.fr-transfer-title {
+	font-weight: bold;
+}
+
 /* Personal settings: the backup */
 
 #fr-backup .fr-backup-auto .settings-hint {
@@ -490,4 +508,17 @@ ul.autocomplete mark {
 	.fr-import-person {
 		grid-template-columns: auto 1fr;
 	}
+}
+
+/* The previous model, on the admin page */
+#fr-previous-model:not(:empty) {
+	margin: 4px 0 16px;
+}
+
+#fr-previous-model p + p {
+	margin-top: 6px;
+}
+
+#fr-previous-model button {
+	margin-top: 8px;
 }

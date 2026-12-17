@@ -98,6 +98,23 @@ class ImportMapper {
 	}
 
 	/**
+	 * The last import of the user from the given source, or null.
+	 */
+	public function findLastFrom(string $userId, string $source): ?array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from('facerecog_imports')
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('source', $qb->createNamedParameter($source)))
+			->orderBy('id', 'DESC')
+			->setMaxResults(1);
+		$result = $qb->executeQuery();
+		$row = $result->fetch();
+		$result->closeCursor();
+		return $row ? ['id' => (int) $row['id']] : null;
+	}
+
+	/**
 	 * The imports that are still being worked on.
 	 *
 	 * @return int[]

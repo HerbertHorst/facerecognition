@@ -100,7 +100,7 @@ class Admin implements ISettings {
 
 		$params = [
 			'is-configured' => $isConfigured,
-			'model-version' => is_null($model) ? $this->l10n->t("Not installed") : $model->getId(),
+			'model-version' => is_null($model) ? $this->l10n->t("Not installed") : $model->getName() . ' (' . $model->getId() . ')',
 			'assigned-memory' => $assignedMemory > 0 ? OCP_Util::humanFileSize($assignedMemory) : $this->l10n->t("Not configured."),
 			'max-image-range' => $maxImageRange,
 			'manual-search' => $this->settingsService->getManualSearchEnabled(),

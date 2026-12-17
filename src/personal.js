@@ -296,6 +296,7 @@ function View(persons) {
     this._enabled = OCP.InitialState.loadState('facerecognition', 'user-enabled');
     this._hasUnamed = OCP.InitialState.loadState('facerecognition', 'has-unamed');
     this._hasHidden = OCP.InitialState.loadState('facerecognition', 'has-hidden');
+    this._transfer = OCP.InitialState.loadState('facerecognition', 'model-transfer', null);
     this._persons = persons;
     this._observer = lozad('.lozad');
 }
@@ -508,6 +509,22 @@ View.prototype = {
                 // Hiding keeps the names: they are not gone, only hidden.
                 context.emptyMsg = t('facerecognition', 'All your persons are hidden');
                 context.emptyHint = t('facerecognition', 'They keep their names. You can show them again under "Review ignored people".');
+            }
+            if (this._transfer) {
+                // After a switch of the model the names come along photo by
+                // photo: an empty or short list is not all there is.
+                const title = t('facerecognition', 'The names from the previous model are being carried over');
+                const hint = t('facerecognition', '{analyzed} of {total} photos are analyzed with the new model. The names come along photo by photo.', {
+                    analyzed: this._transfer.analyzed,
+                    total: this._transfer.total,
+                });
+                if (context.persons.length === 0) {
+                    context.emptyMsg = title;
+                    context.emptyHint = hint;
+                } else {
+                    context.transferMsg = title;
+                    context.transferHint = hint;
+                }
             }
         }
 

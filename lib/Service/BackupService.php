@@ -103,11 +103,11 @@ class BackupService {
 	}
 
 	/**
-	 * The backup of the decisions of the user in the current model, as the
-	 * document that is written to the file.
+	 * The backup of the decisions of the user in the current model, or in
+	 * the given one, as the document that is written to the file.
 	 */
-	public function build(string $userId): array {
-		$modelId = $this->settingsService->getCurrentFaceModel();
+	public function build(string $userId, ?int $modelId = null): array {
+		$modelId = $modelId ?? $this->settingsService->getCurrentFaceModel();
 		$rows = $this->faceMapper->findDecisionRows($userId, $modelId);
 		$paths = $this->pathsOf($userId, array_map(function (array $row): int {
 			return (int) $row['file'];

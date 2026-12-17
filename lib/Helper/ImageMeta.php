@@ -154,6 +154,20 @@ class ImageMeta {
 	}
 
 	/**
+	 * What a local file is like now, measured without decoding it, or null
+	 * when it cannot be measured. The layout is the one the analysis gives it
+	 * as far as that can be told from the file (see guessedLayout()).
+	 */
+	public static function measure(string $path, int $fileSize, ?string $mimeType): ?ImageMeta {
+		$size = ImageUtil::sourceSize($path);
+		if (is_null($size)) {
+			return null;
+		}
+		$layout = self::guessedLayout(self::readOrientation($path, $mimeType), $mimeType);
+		return new ImageMeta((int) $size[0], (int) $size[1], $fileSize, $layout['orientation'], $layout['rotated']);
+	}
+
+	/**
 	 * The EXIF orientation of a local file, without decoding it, or null when
 	 * it cannot be read. A file that has none lies as stored: 1.
 	 */

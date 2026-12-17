@@ -27,6 +27,7 @@ use OCA\FaceRecognition\BackgroundJob\FaceRecognitionContext;
 use OCA\FaceRecognition\Db\WaitlistMapper;
 
 use OCA\FaceRecognition\Service\FileService;
+use OCA\FaceRecognition\Service\ModelTransferService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\WaitlistService;
 
@@ -63,11 +64,15 @@ class WaitlistTask extends FaceRecognitionBackgroundTask {
 	/** @var ITimeFactory */
 	private $timeFactory;
 
-	public function __construct(WaitlistMapper  $waitlistMapper,
-	                            WaitlistService $waitlistService,
-	                            FileService     $fileService,
-	                            SettingsService $settingsService,
-	                            ITimeFactory    $timeFactory)
+	/** @var ModelTransferService */
+	private $modelTransfer;
+
+	public function __construct(WaitlistMapper       $waitlistMapper,
+	                            WaitlistService      $waitlistService,
+	                            FileService          $fileService,
+	                            SettingsService      $settingsService,
+	                            ITimeFactory         $timeFactory,
+	                            ModelTransferService $modelTransfer)
 	{
 		parent::__construct();
 
@@ -76,6 +81,7 @@ class WaitlistTask extends FaceRecognitionBackgroundTask {
 		$this->fileService     = $fileService;
 		$this->settingsService = $settingsService;
 		$this->timeFactory     = $timeFactory;
+		$this->modelTransfer   = $modelTransfer;
 	}
 
 	/**
@@ -97,6 +103,17 @@ class WaitlistTask extends FaceRecognitionBackgroundTask {
 				continue;
 			}
 			$this->fileService->setupFS($userId);
+
+			// After a switch of the model, its decisions are carried over:
+			// they wait for their photos like an import.
+			try {
+				$importId = $this->modelTransfer->startIfDue($userId);
+				if (!is_null($importId)) {
+					$this->logInfo(sprintf('The decisions of %s in the previous model wait for the photos to be analyzed by the current one', $userId));
+				}
+			} catch (\Throwable $e) {
+				$this->logInfo(sprintf('Cannot carry the decisions of %s over from the previous model, trying again on the next run: %s', $userId, $e->getMessage()));
+			}
 
 			// What was just imported.
 			$seen = [];
