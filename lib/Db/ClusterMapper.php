@@ -78,15 +78,25 @@ class ClusterMapper extends QBMapper {
 	}
 
 	/**
-	 * Clusters the user chose to ignore.
+	 * Clusters the user chose to ignore, with the name they had if they had
+	 * one: hiding a person keeps the name, so that showing it brings it back.
 	 *
 	 * @return Cluster[]
 	 */
 	public function findIgnored(string $userId, int $modelId): array {
-		return $this->findByVisibility($userId, $modelId, false);
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'user', 'model', 'person', 'is_visible')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($modelId)))
+			->andWhere($qb->expr()->eq('is_visible', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)));
+
+		return $this->findEntities($qb);
 	}
 
 	/**
+	 * Clusters with the given visibility that have no person.
+	 *
 	 * @return Cluster[]
 	 */
 	private function findByVisibility(string $userId, int $modelId, bool $visible): array {
@@ -103,17 +113,21 @@ class ClusterMapper extends QBMapper {
 
 	/**
 	 * The clusters of one person, which are the different looks the user said
-	 * belong to them.
+	 * belong to them. A hidden cluster keeps its person: what is shown asks
+	 * for the visible ones only, what hides or shows a person for all of them.
 	 *
 	 * @return Cluster[]
 	 */
-	public function findByPerson(string $userId, int $modelId, int $personId): array {
+	public function findByPerson(string $userId, int $modelId, int $personId, bool $visibleOnly = false): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'user', 'model', 'person', 'is_visible')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
 			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($modelId)))
 			->andWhere($qb->expr()->eq('person', $qb->createNamedParameter($personId, IQueryBuilder::PARAM_INT)));
+		if ($visibleOnly) {
+			$qb->andWhere($qb->expr()->eq('is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
+		}
 
 		return $this->findEntities($qb);
 	}
@@ -363,27 +377,27 @@ class ClusterMapper extends QBMapper {
 	}
 
 	/**
-	 * Ignoring a cluster also forgets who it was, since the user is saying they
-	 * are not interested in it.
+	 * Hides a cluster from the lists, or shows it again. Who it is stays, so
+	 * that showing it again brings the name back.
 	 *
 	 * @return void
 	 */
 	public function setVisibility(int $clusterId, bool $visible): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
-			->set('is_visible', $qb->createNamedParameter($visible, IQueryBuilder::PARAM_BOOL));
-
-		if (!$visible) {
-			$qb->set('person', $qb->createNamedParameter(null));
-		}
-
-		$qb->where($qb->expr()->eq('id', $qb->createNamedParameter($clusterId)))
+			->set('is_visible', $qb->createNamedParameter($visible, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($clusterId)))
 			->executeStatement();
 	}
 
 	/**
 	 * Takes one face out of its cluster, because the user says it is not the
 	 * same person, and marks it as not groupable so that it is not put back.
+	 *
+	 * It is a decision of the user about that one face, so the face is marked
+	 * manual, which keeps it when the photo is analyzed again. Given to nobody
+	 * it is marked detached as well, which is what tells "this is not that
+	 * person" apart from "this is someone else".
 	 *
 	 * @param int|null $personId Person of the cluster the face goes to
 	 *
@@ -393,6 +407,8 @@ class ClusterMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update('facerecog_faces')
 			->set('is_groupable', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->set('is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('is_detached', $qb->createNamedParameter(is_null($personId), IQueryBuilder::PARAM_BOOL))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId)))
 			->executeStatement();
 

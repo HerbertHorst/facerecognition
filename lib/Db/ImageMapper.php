@@ -24,6 +24,8 @@
 namespace OCA\FaceRecognition\Db;
 
 use OCP\IDBConnection;
+
+use OCA\FaceRecognition\Helper\ImageMeta;
 use OCP\IUser;
 
 use OCP\AppFramework\Db\QBMapper;
@@ -185,15 +187,19 @@ class ImageMapper extends QBMapper {
 	 *
 	 * @param int $model Model to count the images of
 	 * @param bool $refinementEnabled Whether the refinement pass is enabled
+	 * @param string|null $userId Only the images of this user
 	 *
 	 * @return int Images that are left to analyze
 	 */
-	public function countRemainingImages(int $model, bool $refinementEnabled): int {
+	public function countRemainingImages(int $model, bool $refinementEnabled, ?string $userId = null): int {
 		$qb = $this->db->getQueryBuilder();
 		$query = $qb
 			->select($qb->createFunction('COUNT(' . $qb->getColumnName('id') . ')'))
 			->from($this->getTableName())
 			->where($qb->expr()->eq('model', $qb->createNamedParameter($model)));
+		if (!is_null($userId)) {
+			$query->andWhere($qb->expr()->eq('user', $qb->createNamedParameter($userId)));
+		}
 
 		$notProcessed = $qb->expr()->eq('is_processed', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL));
 		if ($refinementEnabled) {
@@ -381,6 +387,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($model)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->like($qb->func()->lower('p.name'), $qb->createParameter('query')));
@@ -402,6 +409,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->eq('p.name', $qb->createNamedParameter($name)))
@@ -421,6 +429,7 @@ class ImageMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId)))
 			->andWhere($qb->expr()->eq('i.is_processed', $qb->createNamedParameter(True)))
 			->andWhere($qb->expr()->eq('p.name', $qb->createNamedParameter($name)));
@@ -450,10 +459,13 @@ class ImageMapper extends QBMapper {
 	 * @param \Exception|null $e Any exception that happened during image processing
 	 * @param bool $refined Whether this was the second, high quality pass that replaces the fast-pass faces
 	 * @param bool $replaceFaces Whether to replace the old faces with the new ones. False keeps them.
+	 * @param int[] $keepFaceIds Old faces of the analysis to keep all the same, because the user
+	 *  decided something about them and the new analysis did not find them again
+	 * @param ImageMeta|null $meta What the faces were found on, when it is known
 	 *
 	 * @return void
 	 */
-	public function imageProcessed(Image $image, array $faces, int $duration, ?\Exception $e = null, bool $refined = false, bool $replaceFaces = true): void {
+	public function imageProcessed(Image $image, array $faces, int $duration, ?\Exception $e = null, bool $refined = false, bool $replaceFaces = true, array $keepFaceIds = [], ?ImageMeta $meta = null): void {
 		$this->db->beginTransaction();
 		try {
 			// Update image itself
@@ -473,8 +485,13 @@ class ImageMapper extends QBMapper {
 				->set("is_refined", $qb->createNamedParameter($isRefined, IQueryBuilder::PARAM_BOOL))
 				->set("error", $qb->createNamedParameter($error))
 				->set("last_processed_time", $qb->createNamedParameter(new \DateTime(), IQueryBuilder::PARAM_DATE))
-				->set("processing_duration", $qb->createNamedParameter($duration))
-				->where($qb->expr()->eq('id', $qb->createNamedParameter($image->id)))
+				->set("processing_duration", $qb->createNamedParameter($duration));
+			if (!is_null($meta)) {
+				foreach ($meta->columns() as $column => $value) {
+					$qb->set($column, $qb->createNamedParameter($value));
+				}
+			}
+			$qb->where($qb->expr()->eq('id', $qb->createNamedParameter($image->id)))
 				->executeStatement();
 
 			if ($e === null && $replaceFaces) {
@@ -483,14 +500,20 @@ class ImageMapper extends QBMapper {
 				// face is not something the analysis can produce again, so deleting
 				// it here would silently discard the user's own work.
 				//
+				// The faces in a cluster the user named or hid that the analysis
+				// did not find again are kept as well, see $keepFaceIds.
+				//
 				$qb = $this->db->getQueryBuilder();
 				$qb->delete('facerecog_faces')
 					->where($qb->expr()->eq('image', $qb->createNamedParameter($image->id)))
 					->andWhere($qb->expr()->orX(
 						$qb->expr()->isNull('is_manual'),
 						$qb->expr()->eq('is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
-					))
-					->executeStatement();
+					));
+				if (!empty($keepFaceIds)) {
+					$qb->andWhere($qb->expr()->notIn('id', $qb->createNamedParameter(array_values($keepFaceIds), IQueryBuilder::PARAM_INT_ARRAY)));
+				}
+				$qb->executeStatement();
 
 				// Insert all faces
 				//
@@ -524,10 +547,157 @@ class ImageMapper extends QBMapper {
 			->set("is_refined", $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
 			->set("error", $qb->createNamedParameter(null))
 			->set("last_processed_time", $qb->createNamedParameter(null))
+			->set("meta_state", $qb->createNamedParameter(ImageMeta::STATE_PENDING, IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('user', $qb->createNamedParameter($image->getUser())))
 			->andWhere($qb->expr()->eq('file', $qb->createNamedParameter($image->getFile())))
 			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($image->getModel())))
 			->executeStatement();
+	}
+
+	/**
+	 * What the faces of an image were found on, or null when that is not
+	 * known: not measured yet, nobody can tell, or the file changed since.
+	 */
+	public function findMeta(int $imageId): ?ImageMeta {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('meta_state', ...array_values(ImageMeta::IMAGE_COLUMNS))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$row = $result->fetch();
+		$result->closeCursor();
+		if (!$row || (int) $row['meta_state'] !== ImageMeta::STATE_KNOWN) {
+			return null;
+		}
+		return ImageMeta::fromImageRow($row);
+	}
+
+	/**
+	 * The state of what is known of the image, see ImageMeta::STATE_*, and the
+	 * size of its picture when it was measured at all.
+	 *
+	 * @return array{state: int, meta: ImageMeta|null}|null null when there is no such image
+	 */
+	public function findMetaState(int $imageId): ?array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('meta_state', ...array_values(ImageMeta::IMAGE_COLUMNS))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$row = $result->fetch();
+		$result->closeCursor();
+		if (!$row) {
+			return null;
+		}
+		return ['state' => (int) $row['meta_state'], 'meta' => ImageMeta::fromImageRow($row)];
+	}
+
+	/**
+	 * Records what the faces of an image were found on.
+	 */
+	public function setMeta(int $imageId, ImageMeta $meta, int $state = ImageMeta::STATE_KNOWN): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName());
+		foreach ($meta->columns($state) as $column => $value) {
+			$qb->set($column, $qb->createNamedParameter($value));
+		}
+		$qb->where($qb->expr()->eq('id', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * Says that nothing is known of what the faces of an image were found on.
+	 */
+	public function setMetaState(int $imageId, int $state): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('meta_state', $qb->createNamedParameter($state, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * The photos of the user the model is to analyze again, or to measure:
+	 * what was found on them is not known yet.
+	 *
+	 * @return int[] file ids
+	 */
+	public function findUnsettledFiles(string $userId, int $model): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('file')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($model, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('is_processed', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->in('meta_state', $qb->createNamedParameter([ImageMeta::STATE_PENDING, ImageMeta::STATE_CHANGED], IQueryBuilder::PARAM_INT_ARRAY))
+			));
+		$result = $qb->executeQuery();
+		$fileIds = [];
+		while ($row = $result->fetch()) {
+			$fileIds[] = (int) $row['file'];
+		}
+		$result->closeCursor();
+		return $fileIds;
+	}
+
+	/**
+	 * The file has a new size, and is the same picture: the app wrote only
+	 * its metadata. Every model that knows what it found its faces on knows
+	 * the new size.
+	 */
+	public function setFileSizeOfFile(string $userId, int $fileId, int $fileSize): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('meta_file_size', $qb->createNamedParameter($fileSize, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('file', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('meta_state', $qb->createNamedParameter(ImageMeta::STATE_KNOWN, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * The file changed: what the other models found on it is from before, and
+	 * is never taken over by itself any more. Their faces stay where they are.
+	 */
+	public function markFileChanged(string $userId, int $fileId, int $exceptModel): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('meta_state', $qb->createNamedParameter(ImageMeta::STATE_CHANGED, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('file', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->neq('model', $qb->createNamedParameter($exceptModel, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * Analyzed images of the user that were never measured, oldest first:
+	 * the ones analyzed before the app recorded what it found the faces on.
+	 *
+	 * @return array<int, array{id: int, file: int, model: int, last_processed_time: string|null}>
+	 */
+	public function findUnmeasured(string $userId, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'file', 'model', 'last_processed_time')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('meta_state', $qb->createNamedParameter(ImageMeta::STATE_PENDING, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('is_processed', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->orderBy('file', 'ASC')
+			->addOrderBy('id', 'ASC')
+			->setMaxResults($limit);
+		$result = $qb->executeQuery();
+		$rows = [];
+		while ($row = $result->fetch()) {
+			$rows[] = [
+				'id' => (int) $row['id'],
+				'file' => (int) $row['file'],
+				'model' => (int) $row['model'],
+				'last_processed_time' => $row['last_processed_time'],
+			];
+		}
+		$result->closeCursor();
+		return $rows;
 	}
 
 	/**

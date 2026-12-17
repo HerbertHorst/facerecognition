@@ -38,6 +38,7 @@ use OCA\FaceRecognition\Helper\Requirements;
 
 use OCA\FaceRecognition\Clusterer\ChineseWhispers;
 
+use OCA\FaceRecognition\Service\RegroupService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 /**
@@ -57,8 +58,8 @@ use OCA\FaceRecognition\Service\SettingsService;
  *
  * What it gives up is the ability to undo its own mistakes: a face left in the
  * wrong cluster stays there. Two clusters that should be one are put back
- * together when a face arrives that belongs to both, and otherwise it takes an
- * explicit `occ face:reset --clustering`.
+ * together when a face arrives that belongs to both, and otherwise it takes a
+ * regrouping, see RegroupService.
  */
 class CreateClustersTask extends FaceRecognitionBackgroundTask {
 	/** @var ClusterMapper Cluster mapper*/
@@ -76,18 +77,23 @@ class CreateClustersTask extends FaceRecognitionBackgroundTask {
 	/** @var SettingsService Settings service*/
 	private $settingsService;
 
+	/** @var RegroupService */
+	private $regroupService;
+
 	/**
 	 * @param ClusterMapper $clusterMapper
 	 * @param PersonMapper $personMapper
 	 * @param ImageMapper $imageMapper
 	 * @param FaceMapper $faceMapper
 	 * @param SettingsService $settingsService
+	 * @param RegroupService $regroupService
 	 */
 	public function __construct(ClusterMapper   $clusterMapper,
 	                            PersonMapper    $personMapper,
 	                            ImageMapper     $imageMapper,
 	                            FaceMapper      $faceMapper,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            RegroupService  $regroupService)
 	{
 		parent::__construct();
 
@@ -96,6 +102,7 @@ class CreateClustersTask extends FaceRecognitionBackgroundTask {
 		$this->imageMapper     = $imageMapper;
 		$this->faceMapper      = $faceMapper;
 		$this->settingsService = $settingsService;
+		$this->regroupService  = $regroupService;
 	}
 
 	/**
@@ -127,15 +134,13 @@ class CreateClustersTask extends FaceRecognitionBackgroundTask {
 	private function clusterFacesOfUser(string $userId): \Generator {
 		$modelId = $this->settingsService->getCurrentFaceModel();
 
-		if ($this->settingsService->getNeedRecreateClusters($userId)) {
-			// The clustering settings changed, so what is in the database was
-			// obtained with other parameters and has to be built again. Note
-			// that this loses the names, exactly as `face:reset --clustering`.
-			$this->logInfo('The clustering settings changed: discarding the clusters of ' . $userId);
-			$this->faceMapper->unsetClustersRelationForUser($userId, $modelId);
-			$this->clusterMapper->deleteUserClusters($userId);
-			$this->personMapper->deleteUserPersons($userId);
-			$this->settingsService->setNeedRecreateClusters(false, $userId);
+		// A change of the clustering settings, or a user who asked for it,
+		// leaves a regrouping for this run. It only takes faces out of their
+		// clusters, keeping what the user decided; the loop below groups them.
+		$scope = $this->settingsService->getRegroupScope($userId);
+		if (!is_null($scope)) {
+			$this->logInfo('Grouping the faces of ' . $userId . ' again, keeping ' . $scope);
+			$this->regroupService->regroup($userId, $scope);
 		}
 
 		$minFaceSize = $this->settingsService->getMinimumFaceSize();

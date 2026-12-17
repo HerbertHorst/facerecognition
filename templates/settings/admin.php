@@ -1,6 +1,7 @@
 <?php
 	script('facerecognition', 'facerecognition-admin');
 	style('facerecognition', 'facerecognition');
+	style('facerecognition', 'fr-dialogs');
 ?>
 
 <form id="facerecognition">
@@ -22,8 +23,8 @@
 			<label for="image-area-range"><?php p($l->t('Larger images'));?></label>
 			<span id="image-area-value"class="span-highlighted">...</span>
 			<a id="restore-image-area" class="icon-align icon-history" style="display: none;" title="<?php p($l->t('Restore'));?>" href="#"></a>
-			<a id="save-image-area" class="icon-align icon-edit" style="display: none;" title="<?php p($l->t('Save'));?>" href="#"></a>
 		</p>
+		<p class="settings-hint fr-keeps-names"><?php p($l->t('Applies to the photos analyzed from now on. When applying, you can choose to analyze the photos already analyzed again; the names stay.'));?></p>
 		<br>
 		<h3>
 			<?php p($l->t('Clustering threshold'));?>
@@ -38,8 +39,8 @@
 			<label for="sensitivity-range"><?php p($l->t('Higher threshold'));?></label>
 			<span id="sensitivity-value"class="span-highlighted">...</span>
 			<a id="restore-sensitivity" class="icon-align icon-history" style="display: none;" title="<?php p($l->t('Restore'));?>" href="#"></a>
-			<a id="save-sensitivity" class="icon-align icon-edit" style="display: none;" title="<?php p($l->t('Save'));?>" href="#"></a>
 		</p>
+		<p class="settings-hint fr-keeps-names"><?php p($l->t('Named persons stay, unless you choose otherwise when applying.'));?></p>
 		<br>
 		<h3>
 			<?php p($l->t('Minimum confidence'));?>
@@ -53,8 +54,8 @@
 			<label for="min-confidence-range"><?php p($l->t('Higher minimum confidence'));?></label>
 			<span id="min-confidence-value"class="span-highlighted">...</span>
 			<a id="restore-min-confidence" class="icon-align icon-history" style="display: none;" title="<?php p($l->t('Restore'));?>" href="#"></a>
-			<a id="save-min-confidence" class="icon-align icon-edit" style="display: none;" title="<?php p($l->t('Save'));?>" href="#"></a>
 		</p>
+		<p class="settings-hint fr-keeps-names"><?php p($l->t('Named persons stay, unless you choose otherwise when applying.'));?></p>
 		<br>
 		<h3>
 			<?php p($l->t('Minimum of faces in cluster'));?>
@@ -67,7 +68,6 @@
 			<label for="min-no-face"><?php p($l->t('More faces'));?></label>
 			<span id="min-no-faces-value"class="span-highlighted">...</span>
 			<a id="restore-min-no-faces" class="icon-align icon-history" style="display: none;" title="<?php p($l->t('Restore'));?>" href="#"></a>
-			<a id="save-min-no-faces" class="icon-align icon-edit" style="display: none;" title="<?php p($l->t('Save'));?>" href="#"></a>
 		</p>
 		<br>
 		<h3>
@@ -89,6 +89,7 @@
 			<span class="status success<?php if(!($_['is-configured'])):?> error<?php endif;?>"></span>
 		</h3>
 		<p><?php p($l->t('Current model:'));?> <em><?php p($_['model-version']);?></em></p>
+		<div id="fr-previous-model"></div>
 		<p><?php p($l->t('Maximum memory assigned for image processing:'));?> <em><?php p($_['assigned-memory']);?></em></p>
 		<p><span><?php p($_['resume']); ?></span></p>
 		<br>
@@ -98,6 +99,11 @@
 		<div>
 			<p id="progress-text"><?php p($l->t('Stopped'));?></p>
 			<progress id="progress-bar" value="0" max="100"></progress>
+		</div>
+		<div id="fr-apply-bar" class="fr-apply-bar" role="region" aria-label="<?php p($l->t('Unsaved changes'));?>" aria-live="polite" hidden>
+			<span id="fr-apply-count"></span>
+			<button type="button" id="fr-apply-discard"><?php p($l->t('Discard'));?></button>
+			<button type="button" id="fr-apply-save" class="primary"><?php p($l->t('Apply'));?></button>
 		</div>
 	</div>
 </form>

@@ -303,7 +303,7 @@ class CreateClustersTaskTest extends IntegrationTestCase {
 		$faceMapper = $this->container->query('OCA\FaceRecognition\Db\FaceMapper');
 		$settingsService = $this->container->query('OCA\FaceRecognition\Service\SettingsService');
 
-		$createClustersTask = new CreateClustersTask($clusterMapper, $personMapper, $imageMapper, $faceMapper, $settingsService);
+		$createClustersTask = new CreateClustersTask($clusterMapper, $personMapper, $imageMapper, $faceMapper, $settingsService, $this->container->query('OCA\FaceRecognition\Service\RegroupService'));
 		$this->assertNotEquals("", $createClustersTask->description());
 
 		$this->context->user = $this->user;

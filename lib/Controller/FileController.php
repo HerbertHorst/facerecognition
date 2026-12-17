@@ -120,7 +120,9 @@ class FileController extends Controller {
 			// already said who that cluster is.
 			$cluster = $this->clusterMapper->find($this->userId, $face->getCluster());
 			$personName = null;
-			if (!is_null($cluster->getPerson())) {
+			// A hidden cluster keeps its person, so that showing it again
+			// brings the name back, but while hidden it is nobody.
+			if (!is_null($cluster->getPerson()) && $cluster->getIsVisible()) {
 				$personName = $this->personMapper->find($this->userId, $cluster->getPerson())->getName();
 			}
 

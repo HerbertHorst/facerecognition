@@ -41,6 +41,7 @@ use OCP\AppFramework\Db\Entity;
  * @method bool getIsManual()
  * @method string|null getManualState()
  * @method bool|null getBoxAdjusted()
+ * @method bool|null getIsDetached()
  * @method void setImage(int $image)
  * @method void setCluster(int $cluster)
  * @method void setX(int $x)
@@ -52,6 +53,7 @@ use OCP\AppFramework\Db\Entity;
  * @method void setIsManual(bool $isManual)
  * @method void setManualState(?string $manualState)
  * @method void setBoxAdjusted(bool $boxAdjusted)
+ * @method void setIsDetached(bool $isDetached)
  */
 class Face extends Entity implements JsonSerializable {
 
@@ -180,6 +182,16 @@ class Face extends Entity implements JsonSerializable {
 	public $boxAdjusted;
 
 	/**
+	 * Whether the user took this face out of the person it was in, without
+	 * giving it to anyone else. Such a face is also manual and not groupable:
+	 * the flag is what tells it apart from a face the user named by itself,
+	 * so that "keep what was set by hand" and a backup know it for what it is.
+	 *
+	 * @var bool|null
+	 **/
+	public $isDetached;
+
+	/**
 	 * landmarks for this face.
 	 *
 	 * @var array
@@ -208,6 +220,7 @@ class Face extends Entity implements JsonSerializable {
 		$this->addType('isManual', 'boolean');
 		$this->addType('manualState', 'string');
 		$this->addType('boxAdjusted', 'boolean');
+		$this->addType('isDetached', 'boolean');
 		$this->addType('descriptor', 'json');
 		$this->addType('creationTime', 'datetime');
 	}
@@ -307,6 +320,7 @@ class Face extends Entity implements JsonSerializable {
 			'is_manual' => $this->isManual,
 			'manual_state' => $this->manualState,
 			'box_adjusted' => $this->boxAdjusted,
+			'is_detached' => $this->isDetached,
 			'landmarks' => $this->landmarks,
 			'descriptor' => $this->descriptor,
 			'creation_time' => $this->creationTime

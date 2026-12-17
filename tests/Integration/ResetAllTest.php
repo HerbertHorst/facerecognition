@@ -92,7 +92,7 @@ class ResetAllTest extends IntegrationTestCase {
 		// Execute reset all
 		$userManager = $this->container->query('OCP\IUserManager');
 		$settingsService = $this->container->query('OCA\FaceRecognition\Service\SettingsService');
-		$faceMgmtService = new FaceManagementService($userManager, $faceMapper, $imageMapper, $clusterMapper, $personMapper, $settingsService);
+		$faceMgmtService = new FaceManagementService($userManager, $faceMapper, $imageMapper, $clusterMapper, $personMapper, $settingsService, $this->container->query(\OCA\FaceRecognition\Service\RegroupService::class), $this->container->query(\OCA\FaceRecognition\Db\WaitlistMapper::class), $this->container->query(\OCA\FaceRecognition\Db\ImportMapper::class), $this->container->query(\OCA\FaceRecognition\Db\XmpMapper::class));
 		$faceMgmtService->resetAllForUser($this->user->getUID());
 
 		// Check that everything is gone

@@ -191,14 +191,14 @@ $this->clusterMapper  = $clusterMapper;
 	 *
 	 * @return \OCA\FaceRecognition\Db\Cluster[]
 	 */
-	private function clustersOfName(string $name): array {
+	private function clustersOfName(string $name, bool $visibleOnly = true): array {
 		$person = $this->personMapper->findByName($this->userId, $name);
 		if (is_null($person)) {
 			return [];
 		}
 
 		return $this->clusterMapper->findByPerson($this->userId,
-			$this->settingsService->getCurrentFaceModel(), $person->getId());
+			$this->settingsService->getCurrentFaceModel(), $person->getId(), $visibleOnly);
 	}
 
 }

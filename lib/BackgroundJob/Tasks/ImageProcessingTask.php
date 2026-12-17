@@ -86,6 +86,9 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	/** @var int|null $maxImageAreaCached Maximum image area (cached, so it is not recalculated for each image) */
 	private $maxImageAreaCached;
 
+	/** @var int|null Size in bytes of the file of the image being analyzed */
+	private $fileSize = null;
+
 
 	/**
 	 * @param ImageMapper $imageMapper Image mapper
@@ -213,11 +216,15 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 					// the reused ones replace the fast-pass faces, carrying
 					// the cluster of the face found in the same place so a
 					// person is never lost.
-					$faces = $this->reconcileWithOldFaces($image, $faces, $refined);
+					list($faces, $keep) = $this->reconcileWithOldFaces($image, $faces, $refined);
+
+					// It is the same file, so what its faces were found on is
+					// the same too.
+					$meta = $this->imageMapper->findMeta($reusedFrom->getId());
 
 					$endMillis = round(microtime(true) * 1000);
 					$duration = (int) max($endMillis - $startMillis, 0);
-					$this->imageMapper->imageProcessed($image, $faces, $duration, null, $reusedFrom->getIsRefined());
+					$this->imageMapper->imageProcessed($image, $faces, $duration, null, $reusedFrom->getIsRefined(), true, $keep, $meta);
 
 					$this->logInfo('Faces found: ' . count($faces) . ' (reused from the analysis of the user ' . $reusedFrom->getUser() . ')');
 					continue;
@@ -237,7 +244,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 					$this->logInfo('Faces found: 0 (image will be skipped because it is too small)');
 					// Keep the faces that were already found, if any, and mark
 					// the image as done for this pass.
-					$this->imageMapper->imageProcessed($image, array(), 0, null, $refined, false);
+					$this->imageMapper->imageProcessed($image, array(), 0, null, $refined, false, [], $tempImage->getMeta($this->fileSize));
 					continue;
 				}
 
@@ -261,12 +268,12 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 				// found again in the same place keep their cluster, and with
 				// it the person the user gave the cluster. The faces the user
 				// put there are matched as well, see reconcileWithOldFaces().
-				$faces = $this->reconcileWithOldFaces($image, $faces, $refined);
+				list($faces, $keep) = $this->reconcileWithOldFaces($image, $faces, $refined);
 
 				// Save new faces fo database
 				$endMillis = round(microtime(true) * 1000);
 				$duration = (int) max($endMillis - $startMillis, 0);
-				$this->imageMapper->imageProcessed($image, $faces, $duration, null, $refined);
+				$this->imageMapper->imageProcessed($image, $faces, $duration, null, $refined, true, $keep, $tempImage->getMeta($this->fileSize));
 			} catch (\OCP\Lock\LockedException $e) {
 				$this->logInfo('Faces found: 0. Image will be skipped because it is locked');
 			} catch (\Exception $e) {
@@ -319,6 +326,9 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 		$imagePath = $this->fileService->getLocalFile($file);
 		if ($imagePath === null)
 			return null;
+
+		// What the faces are found on includes the size of the file in bytes.
+		$this->fileSize = (int) $file->getSize();
 
 		$this->logInfo('Processing image ' . $imagePath);
 
@@ -435,12 +445,21 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	 * Only the refinement overwrites. The fast pass works on a deliberately
 	 * small image, and its descriptor must not replace one computed on a
 	 * region that was scaled up; there the find is dropped, and the face the
-	 * user put there stays as it is. The fast pass only matches with those
-	 * faces: the others are replaced as a whole, found again or not.
+	 * user put there stays as it is.
+	 *
+	 * A face of the analysis in a cluster the user named or hid is a decision
+	 * of the user as well, about the whole cluster. Found again, it is replaced
+	 * by the new face, which takes its cluster. Not found again, it is kept as
+	 * it is, instead of losing the person because the new analysis missed it.
+	 * The fast pass treats it like a face put there by hand: it matches with
+	 * it and drops its own find, so that there are never two faces there.
+	 *
+	 * The fast pass matches with those two kinds of faces only: the others are
+	 * replaced as a whole, found again or not.
 	 *
 	 * @param Face[] $faces Faces the analysis found
 	 *
-	 * @return Face[] Faces to insert
+	 * @return array [Face[] faces to insert, int[] old faces of the analysis to keep]
 	 */
 	private function reconcileWithOldFaces(Image $image, array $faces, bool $refined): array {
 		$manualFaces = [];
@@ -448,9 +467,21 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 			$manualFaces[$manualFace->getId()] = $manualFace;
 		}
 
-		$oldFaces = $refined ? $this->faceMapper->findByImage($image->getId()) : array_values($manualFaces);
+		// Faces of the analysis in a cluster the user named or hid.
+		$decided = array_flip($this->faceMapper->findDecidedFaceIdsOfImage($image->getId()));
+
+		if ($refined) {
+			$oldFaces = $this->faceMapper->findByImage($image->getId());
+		} else {
+			$oldFaces = array_values($manualFaces);
+			foreach ($this->faceMapper->findByImage($image->getId()) as $oldFace) {
+				if (isset($decided[$oldFace->getId()])) {
+					$oldFaces[] = $oldFace;
+				}
+			}
+		}
 		if (count($oldFaces) === 0) {
-			return $faces;
+			return [$faces, []];
 		}
 
 		$old = [];
@@ -482,6 +513,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 
 		$insert = [];
 		$overwrites = [];
+		$matchedOld = [];
 		foreach ($faces as $index => $face) {
 			$match = $matches[$index] ?? null;
 			if (is_null($match)) {
@@ -490,6 +522,11 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 			}
 
 			$oldId = $old[$match['old']]['id'];
+			$matchedOld[$oldId] = true;
+			if (!$refined && isset($decided[$oldId])) {
+				// The fast pass does not replace a face with a decision.
+				continue;
+			}
 			if (isset($manualFaces[$oldId])) {
 				if ($refined) {
 					$state = $manualFaces[$oldId]->getManualState();
@@ -518,7 +555,18 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 			$this->logInfo(ManualFaceDetector::LOG_PREFIX . 'Image ' . $image->getId() . ': the analysis found ' . count($overwrites) . ' face(s) put there by hand, and took them over');
 		}
 
-		return $insert;
+		// The faces with a decision that nothing replaced stay where they are.
+		$keep = [];
+		foreach (array_keys($decided) as $decidedId) {
+			if (!$refined || !isset($matchedOld[$decidedId])) {
+				$keep[] = $decidedId;
+			}
+		}
+		if ($refined && count($keep) > 0) {
+			$this->logInfo('Image ' . $image->getId() . ': ' . count($keep) . ' face(s) of a named or hidden cluster were not found again, and are kept');
+		}
+
+		return [$insert, $keep];
 	}
 
 }

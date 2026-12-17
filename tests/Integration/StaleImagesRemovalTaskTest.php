@@ -147,6 +147,6 @@ class StaleImagesRemovalTaskTest extends IntegrationTestCase {
 		$faceMapper = $this->container->query('OCA\FaceRecognition\Db\FaceMapper');
 		$fileService = $this->container->query('OCA\FaceRecognition\Service\FileService');
 		$settingsService = $this->container->query('OCA\FaceRecognition\Service\SettingsService');
-		return new StaleImagesRemovalTask($imageMapper, $faceMapper, $fileService, $settingsService);
+		return new StaleImagesRemovalTask($imageMapper, $faceMapper, $fileService, $settingsService, $this->container->query(\OCA\FaceRecognition\Service\WaitlistService::class));
 	}
 }

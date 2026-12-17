@@ -55,7 +55,7 @@ class UserDeletedListener implements IEventListener {
 
 		$userId = $event->getUser()->getUID();
 
-		$this->service->resetAllForUser($userId);
+		$this->service->deleteUser($userId);
 
 		$this->logger->info("Removed all face recognition data for deleted user " . $userId);
 	}

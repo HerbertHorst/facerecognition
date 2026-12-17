@@ -31,6 +31,7 @@ namespace OCA\FaceRecognition\Listener;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 
+use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\Events\Node\NodeWrittenEvent;
 
@@ -39,14 +40,20 @@ use OCP\IUserSession;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\WaitlistService;
+use OCA\FaceRecognition\Service\XmpService;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 
 use Psr\Log\LoggerInterface;
 
 class PostWriteListener implements IEventListener {
+
+	/** The event of the trash bin, which may not be installed */
+	public const NODE_RESTORED_EVENT = 'OCA\\Files_Trashbin\\Events\\NodeRestoredEvent';
 
 	/** @var LoggerInterface $logger */
 	private $logger;
@@ -72,6 +79,12 @@ class PostWriteListener implements IEventListener {
 	/** @var FileService */
 	private $fileService;
 
+	/** @var XmpMapper */
+	private $xmpMapper;
+
+	/** @var WaitlistService */
+	private $waitlistService;
+
 	public function __construct(LoggerInterface       $logger,
 	                            IUserManager          $userManager,
 	                            IUserSession          $userSession,
@@ -79,7 +92,9 @@ class PostWriteListener implements IEventListener {
 	                            ImageMapper           $imageMapper,
 	                            ClusterMapper         $clusterMapper,
 	                            SettingsService       $settingsService,
-	                            FileService           $fileService)
+	                            FileService           $fileService,
+	                            WaitlistService       $waitlistService,
+	                            XmpMapper             $xmpMapper)
 	{
 		$this->logger                = $logger;
 		$this->userManager           = $userManager;
@@ -89,25 +104,49 @@ class PostWriteListener implements IEventListener {
 		$this->clusterMapper         = $clusterMapper;
 		$this->settingsService       = $settingsService;
 		$this->fileService           = $fileService;
+		$this->waitlistService       = $waitlistService;
+		$this->xmpMapper             = $xmpMapper;
 	}
 
 
 	/**
 	 * A node has been updated. We just store the file id
 	 * with the current user in the DB
+	 *
+	 * A node restored from the trash bin is new to the app as well: deleting
+	 * it forgot its image, and moving it back writes nothing.
 	 */
 	public function handle(Event $event): void {
-		if (!($event instanceof NodeWrittenEvent)) {
+		$restored = is_a($event, self::NODE_RESTORED_EVENT);
+		if (!($event instanceof NodeWrittenEvent) && !$restored) {
 			return;
 		}
 
-		$node = $event->getNode();
+		$node = $restored ? $event->getTarget() : $event->getNode();
+		if (!$restored && $node instanceof File && XmpService::isOwnWrite((int) $node->getId())) {
+			// The app wrote the names into it: the same picture, with a new
+			// size in bytes. It is not analyzed again.
+			$this->imageMapper->setFileSizeOfFile($node->getOwner()->getUID(), (int) $node->getId(), (int) $node->getSize());
+			return;
+		}
 		if (!$this->fileService->isAllowedNode($node)) {
 			// Nextcloud sends the Hooks when create thumbnails for example.
 			return;
 		}
 
+		if ($node instanceof File && strpos((string) $node->getMimeType(), 'image/') === 0) {
+			// Written by someone else, or an older version is back: the
+			// sizes the photo had before the app wrote its names into it are
+			// not known to be the same picture any more.
+			$this->xmpMapper->forgetSizes((int) $node->getId());
+		}
+
 		if ($node instanceof Folder) {
+			if ($restored && $this->fileService->isUserFile($node)) {
+				// The photos in it are looked for on the next run, as the
+				// scan of all the files of the user does.
+				$this->settingsService->setUserFullScanDone(false, $node->getOwner()->getUid());
+			}
 			return;
 		}
 
@@ -173,11 +212,23 @@ class PostWriteListener implements IEventListener {
 		$image->setFile($node->getId());
 		$image->setModel($modelId);
 
+		// What the other models found is from before the change: their
+		// faces stay, but are never taken over by themselves any more. Also
+		// when the current model does not know the photo yet, as right after
+		// a switch of the model.
+		$this->imageMapper->markFileChanged($owner, (int) $node->getId(), $modelId);
+
 		$imageId = $this->imageMapper->imageExists($image);
 		if ($imageId === null) {
 			// todo: can we have larger transaction with bulk insert?
 			$this->imageMapper->insert($image);
 		} else {
+			// What the user decided about the faces that go now is kept on
+			// the waitlist, with what the photo was like before. It comes
+			// back by itself where the photo is still the same picture, and
+			// waits for the user where it changed.
+			$this->rememberDecisions($owner, $imageId, $node->getPath());
+
 			$this->imageMapper->resetImage($image);
 			// The faces the analysis found on the previous version of the image
 			// are dropped, and the ones of the new version are clustered on the
@@ -198,6 +249,39 @@ class PostWriteListener implements IEventListener {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Keeps the decisions on the faces that the change deletes: the ones the
+	 * analysis found. The faces the user put there stay on the photo anyway.
+	 */
+	private function rememberDecisions(string $owner, int $imageId, string $path): void {
+		try {
+			$manual = [];
+			foreach ($this->faceMapper->findManualFacesOfImage($imageId) as $face) {
+				$manual[(int) $face->getId()] = true;
+			}
+			$going = [];
+			foreach ($this->faceMapper->findByImage($imageId) as $face) {
+				if (!isset($manual[(int) $face->getId()])) {
+					$going[] = (int) $face->getId();
+				}
+			}
+			if (!empty($going)) {
+				$this->waitlistService->rememberImage($owner, $imageId, $going, self::relativePath($owner, $path));
+			}
+		} catch (\Exception $e) {
+			$this->logger->error('Cannot keep the decisions of the image ' . $imageId . ' before it is analyzed again: ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Where a file is in the files of its owner, or null when it is not in
+	 * them.
+	 */
+	public static function relativePath(string $owner, string $path): ?string {
+		$prefix = '/' . $owner . '/files/';
+		return (strpos($path, $prefix) === 0) ? substr($path, strlen($prefix)) : null;
 	}
 
 }

@@ -31,6 +31,7 @@ use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Helper\ImageMeta;
 
 use OCA\FaceRecognition\Model\DlibHogModel\DlibHogModel;
 
@@ -61,7 +62,13 @@ class ManualFaceModelChangeTest extends ManualFaceIntegrationTestCase {
 		$image->setFile($view->getFileInfo('lenna.jpg')->getId());
 		$image->setModel(self::OLD_MODEL_ID);
 		$image->setIsProcessed(true);
-		return $this->container->query(ImageMapper::class)->insert($image);
+		$image = $this->container->query(ImageMapper::class)->insert($image);
+		// What the photo was like when the old model analyzed it: the same
+		// as now. face:migrate only takes photos that did not change since.
+		$size = getimagesizefromstring($this->lenna());
+		$this->container->query(ImageMapper::class)->setMeta($image->getId(),
+			new ImageMeta($size[0], $size[1], strlen($this->lenna()), 1, true));
+		return $image;
 	}
 
 	/** A face in the place of the one of lenna.jpg, moved a little to tell them apart. */

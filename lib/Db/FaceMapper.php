@@ -89,7 +89,7 @@ class FaceMapper extends QBMapper {
 		// and the state of a marking, so that it cannot disagree with what the
 		// clustering really does.
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'manual_state', 'box_adjusted', 'creation_time')
+		$qb->select('f.id', 'x', 'y', 'width', 'height', 'cluster', 'confidence', 'is_groupable', 'is_manual', 'is_detached', 'manual_state', 'box_adjusted', 'creation_time')
 			->from($this->getTableName(), 'f')
 			->innerJoin('f', 'facerecog_images' ,'i', $qb->expr()->eq('f.image', 'i.id'))
 			->where($qb->expr()->eq('i.user', $qb->createParameter('user_id')))
@@ -433,6 +433,7 @@ class FaceMapper extends QBMapper {
 			->innerJoin('f', 'facerecog_clusters' ,'c', $qb->expr()->eq('f.cluster', 'c.id'))
 			->innerJoin('c', 'facerecog_persons' ,'p', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('p.name', $qb->createNamedParameter($personId)))
 			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($model)))
 			->orderBy('i.file', 'DESC');
@@ -630,6 +631,320 @@ class FaceMapper extends QBMapper {
 	}
 
 	/**
+	 * The faces of the image the analysis found that are in a cluster the user
+	 * named or hid, which are the faces a new analysis must not lose just
+	 * because it does not find them again. The faces the user set by hand are
+	 * not among them: those are kept by being manual.
+	 *
+	 * @return int[]
+	 */
+	public function findDecidedFaceIdsOfImage(int $imageId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('f.id')
+			->from($this->getTableName(), 'f')
+			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
+			->where($qb->expr()->eq('f.image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('f.is_manual'),
+				$qb->expr()->eq('f.is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNotNull('c.person'),
+				$qb->expr()->eq('c.is_visible', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			));
+
+		$result = $qb->executeQuery();
+		$ids = [];
+		while ($row = $result->fetch()) {
+			$ids[] = (int) $row['id'];
+		}
+		$result->closeCursor();
+
+		return $ids;
+	}
+
+	/**
+	 * Takes out of their clusters the faces of the clusters of the model that
+	 * nobody named or hid, so that they are grouped again. A face the user
+	 * took out of a person stays where it is: it is alone by decision.
+	 */
+	public function unsetClustersOfUndecided(string $userId, int $model): void {
+		$sub = $this->db->getQueryBuilder();
+		$sub->select('c.id')
+			->from('facerecog_clusters', 'c')
+			->where($sub->expr()->eq('c.user', $sub->createParameter('user')))
+			->andWhere($sub->expr()->eq('c.model', $sub->createParameter('model')))
+			->andWhere($sub->expr()->isNull('c.person'))
+			->andWhere($sub->expr()->eq('c.is_visible', $sub->createParameter('visible')));
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('cluster', $qb->createNamedParameter(null))
+			->where('cluster IN (' . $sub->getSQL() . ')')
+			->andWhere($this->notDetached($qb))
+			->setParameter('user', $userId)
+			->setParameter('model', $model)
+			->setParameter('visible', true, IQueryBuilder::PARAM_BOOL)
+			->executeStatement();
+	}
+
+	/**
+	 * Takes out of their clusters every face of the model that the user did
+	 * not set by hand, named and hidden clusters included. The faces the user
+	 * set one by one keep their cluster, and with it the person.
+	 */
+	public function unsetClustersKeepingManual(string $userId, int $model): void {
+		$sub = $this->db->getQueryBuilder();
+		$sub->select(new Literal('1'));
+		$sub->from('facerecog_images', 'i')
+			->where($sub->expr()->eq('i.id', '*PREFIX*' . $this->getTableName() .'.image'))
+			->andWhere($sub->expr()->eq('i.model', $sub->createParameter('model')))
+			->andWhere($sub->expr()->eq('i.user', $sub->createParameter('user')));
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('cluster', $qb->createNamedParameter(null))
+			->where('EXISTS (' . $sub->getSQL() . ')')
+			->andWhere($qb->expr()->isNotNull('cluster'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('is_manual'),
+				$qb->expr()->eq('is_manual', $qb->createParameter('no'))
+			))
+			->andWhere($this->notDetached($qb))
+			->setParameter('model', $model)
+			->setParameter('user', $userId)
+			->setParameter('no', false, IQueryBuilder::PARAM_BOOL)
+			->executeStatement();
+	}
+
+	/**
+	 * Deletes the faces that are only there because the user put them there,
+	 * in every model: the markings, whatever their search found, and the faces
+	 * the search of a marked region found. A marking the analysis found by
+	 * itself as well is a face of the analysis, and stays.
+	 */
+	public function deleteMarkingsOfUser(string $userId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->getTableName())
+			->where('EXISTS (' . $this->imageOfUser($qb) . ')')
+			->andWhere($qb->expr()->in('manual_state', $qb->createParameter('states')))
+			->setParameter('user', $userId)
+			->setParameter('states', [
+				Face::MANUAL_STATE_PENDING,
+				Face::MANUAL_STATE_FOUND,
+				Face::MANUAL_STATE_NO_FACE,
+				Face::MANUAL_STATE_FAILED,
+			], IQueryBuilder::PARAM_STR_ARRAY)
+			->executeStatement();
+	}
+
+	/**
+	 * Clears every decision of the user from their faces, in every model: no
+	 * face is manual, taken out, or kept out of the clustering any more, and
+	 * none is in a cluster. Meant to run after deleteMarkingsOfUser().
+	 */
+	public function forgetDecisionsOfUser(string $userId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('cluster', $qb->createNamedParameter(null))
+			->set('is_manual', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->set('is_detached', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->set('is_groupable', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('manual_state', $qb->createNamedParameter(null))
+			->where('EXISTS (' . $this->imageOfUser($qb) . ')')
+			->setParameter('user', $userId)
+			->executeStatement();
+	}
+
+	/**
+	 * The faces of the user that show a named person who is not hidden, with
+	 * what their photo was like when they were found: what is written into
+	 * the photos as XMP. By file.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function findNamedFaceRows(string $userId, int $modelId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('f.x', 'f.y', 'f.width', 'f.height')
+			->selectAlias('p.name', 'person')
+			->selectAlias('i.file', 'file')
+			->selectAlias('i.meta_state', 'meta_state')
+			->selectAlias('i.meta_width', 'image_width')
+			->selectAlias('i.meta_height', 'image_height')
+			->selectAlias('i.meta_file_size', 'file_size')
+			->selectAlias('i.meta_orientation', 'orientation')
+			->selectAlias('i.meta_rotated', 'rotated')
+			->from($this->getTableName(), 'f')
+			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
+			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
+			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
+			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->orderBy('i.file', 'ASC')
+			->addOrderBy('f.x', 'ASC')
+			->addOrderBy('f.id', 'ASC');
+		$result = $qb->executeQuery();
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return $rows;
+	}
+
+	/**
+	 * The faces of the user, in one model, that carry a decision of the user:
+	 * taken out of a person, set by hand, in a hidden cluster, or in a cluster
+	 * with a person. With what is needed to find them again: the box, the
+	 * file, and what the picture was like when they were found.
+	 *
+	 * @param int[]|null $imageIds only the faces of these images
+	 *
+	 * @return array<int, array<string, mixed>> one row per face, ordered by file
+	 */
+	public function findDecisionRows(string $userId, int $modelId, ?array $imageIds = null): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('f.id', 'f.image', 'f.x', 'f.y', 'f.width', 'f.height', 'f.cluster',
+				'f.is_manual', 'f.is_detached', 'f.is_groupable', 'f.manual_state')
+			->selectAlias('c.is_visible', 'cluster_visible')
+			->selectAlias('p.name', 'person')
+			->selectAlias('i.file', 'file')
+			->selectAlias('i.meta_state', 'meta_state')
+			->selectAlias('i.meta_width', 'image_width')
+			->selectAlias('i.meta_height', 'image_height')
+			->selectAlias('i.meta_file_size', 'file_size')
+			->selectAlias('i.meta_orientation', 'orientation')
+			->selectAlias('i.meta_rotated', 'rotated')
+			->from($this->getTableName(), 'f')
+			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
+			->leftJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
+			->leftJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
+			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('f.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->eq('f.is_detached', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->eq('c.is_visible', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->isNotNull('c.person')
+			))
+			->orderBy('i.file', 'ASC')
+			->addOrderBy('f.id', 'ASC');
+
+		if (is_null($imageIds)) {
+			$result = $qb->executeQuery();
+			$rows = $result->fetchAll();
+			$result->closeCursor();
+			return $rows;
+		}
+
+		$rows = [];
+		$qb->andWhere($qb->expr()->in('f.image', $qb->createParameter('images')));
+		foreach (array_chunk(array_values(array_unique(array_map('intval', $imageIds))), 1000) as $chunk) {
+			$qb->setParameter('images', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			foreach ($result->fetchAll() as $row) {
+				$rows[] = $row;
+			}
+			$result->closeCursor();
+		}
+		return $rows;
+	}
+
+	/**
+	 * The faces of an image with what tells their decision: the cluster, its
+	 * person and visibility, and the marks of the face.
+	 *
+	 * @return array<int, array<string, mixed>> one row per face
+	 */
+	public function findFacesWithDecisionOfImage(int $imageId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('f.id', 'f.x', 'f.y', 'f.width', 'f.height', 'f.cluster',
+				'f.is_manual', 'f.is_detached', 'f.is_groupable', 'f.manual_state')
+			->selectAlias('c.is_visible', 'cluster_visible')
+			->selectAlias('c.person', 'person_id')
+			->selectAlias('p.name', 'person')
+			->from($this->getTableName(), 'f')
+			->leftJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
+			->leftJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
+			->where($qb->expr()->eq('f.image', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)))
+			->orderBy('f.id', 'ASC');
+		$result = $qb->executeQuery();
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return $rows;
+	}
+
+	/**
+	 * Marks a face as taken out of every person: set by hand, out of the
+	 * clustering, and detached, as ClusterMapper::detachFace() leaves it.
+	 */
+	public function markDetached(int $faceId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('is_detached', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('is_groupable', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * Puts a face in a cluster without marking it manual: the decision it
+	 * carries is the one of the cluster.
+	 */
+	public function moveToCluster(int $faceId, ?int $clusterId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('cluster', is_null($clusterId)
+				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+				: $qb->createNamedParameter($clusterId, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
+	 * How many faces of the user, in every model, were set by hand.
+	 */
+	public function countManualFacesOfUser(string $userId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('f.id', 'n'))
+			->from($this->getTableName(), 'f')
+			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
+			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('f.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
+
+		$result = $qb->executeQuery();
+		$count = (int) $result->fetchOne();
+		$result->closeCursor();
+
+		return $count;
+	}
+
+	/**
+	 * A subquery that is true for a face of an image of the user given as
+	 * the parameter "user", for a statement on the faces table itself.
+	 */
+	private function imageOfUser(IQueryBuilder $qb): string {
+		$sub = $this->db->getQueryBuilder();
+		$sub->select(new Literal('1'))
+			->from('facerecog_images', 'i')
+			->where($sub->expr()->eq('i.id', '*PREFIX*' . $this->getTableName() .'.image'))
+			->andWhere($sub->expr()->eq('i.user', $qb->createParameter('user')));
+
+		return $sub->getSQL();
+	}
+
+	/**
+	 * A condition that is true for a face the user did not take out of a
+	 * person. The column is null on the rows from before it existed.
+	 */
+	private function notDetached(IQueryBuilder $qb, ?string $alias = null) {
+		$column = is_null($alias) ? 'is_detached' : $alias . '.is_detached';
+		return $qb->expr()->orX(
+			$qb->expr()->isNull($column),
+			$qb->expr()->eq($column, $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+		);
+	}
+
+	/**
 	 * Insert one face to database.
 	 * Note: only reason we are not using (idiomatic) QBMapper method is
 	 * because "QueryBuilder::PARAM_DATE" cannot be set there
@@ -662,6 +977,8 @@ class FaceMapper extends QBMapper {
 				// What says the user put the face there, see Face::marked()
 				// and Face::foundInRegion(). A face of the analysis has none.
 				'is_manual' => $qb->createNamedParameter((bool) $face->isManual, IQueryBuilder::PARAM_BOOL),
+				// Taken out of a person by the user: only face:migrate carries it over.
+				'is_detached' => $qb->createNamedParameter((bool) $face->isDetached, IQueryBuilder::PARAM_BOOL),
 				'manual_state' => $qb->createNamedParameter($face->manualState),
 				'box_adjusted' => is_null($face->boxAdjusted)
 					? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)

@@ -351,7 +351,8 @@ abstract class ManualFaceIntegrationTestCase extends IntegrationTestCase {
 			$this->container->query(PersonMapper::class),
 			$this->container->query(ImageMapper::class),
 			$this->container->query(FaceMapper::class),
-			$this->container->query(SettingsService::class)));
+			$this->container->query(SettingsService::class),
+			$this->container->query(\OCA\FaceRecognition\Service\RegroupService::class)));
 	}
 
 	/**

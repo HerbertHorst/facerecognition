@@ -163,7 +163,14 @@ class ModelManager {
 		if (is_null($model) || !$model->isInstalled() || !$model->meetDependencies($error_message))
 			return false;
 
-		if ($this->settingsService->getCurrentFaceModel() !== $model->getId()) {
+		$current = $this->settingsService->getCurrentFaceModel();
+		if ($current !== $model->getId()) {
+			// The model before is remembered: its decisions are carried over
+			// to the new one, photo by photo (ModelTransferService).
+			if ($current > 0) {
+				$this->settingsService->setPreviousFaceModel($current);
+				$this->settingsService->setModelSwitch($this->settingsService->getModelSwitch() + 1);
+			}
 			$this->settingsService->setCurrentFaceModel($model->getId());
 		}
 		$this->userManager->callForAllUsers(function (IUser $user) {

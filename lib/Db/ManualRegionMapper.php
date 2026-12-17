@@ -126,6 +126,22 @@ class ManualRegionMapper extends QBMapper {
 	}
 
 	/**
+	 * Deletes every region of the user, in every model and whatever its state.
+	 */
+	public function deleteUserRegions(string $userId): void {
+		$sub = $this->db->getQueryBuilder();
+		$sub->select('i.id')
+			->from('facerecog_images', 'i')
+			->where($sub->expr()->eq('i.user', $sub->createParameter('user')));
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->getTableName())
+			->where('image IN (' . $sub->getSQL() . ')')
+			->setParameter('user', $userId)
+			->executeStatement();
+	}
+
+	/**
 	 * Records that the region was searched, and what came out of it.
 	 *
 	 * @param int $found Faces created

@@ -32,9 +32,12 @@ use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Listener\PostWriteListener;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\WaitlistService;
+use OCA\FaceRecognition\Service\XmpService;
 
 use Test\TestCase;
 
@@ -57,6 +60,12 @@ class PostWriteListenerManualFacesTest extends TestCase {
 	/** @var ClusterMapper|\PHPUnit\Framework\MockObject\MockObject */
 	private $clusterMapper;
 
+	/** @var WaitlistService|\PHPUnit\Framework\MockObject\MockObject */
+	private $waitlistService;
+
+	/** @var XmpMapper|\PHPUnit\Framework\MockObject\MockObject */
+	private $xmpMapper;
+
 	/** @var PostWriteListener */
 	private $listener;
 
@@ -66,6 +75,8 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$this->imageMapper = $this->createMock(ImageMapper::class);
 		$this->faceMapper = $this->createMock(FaceMapper::class);
 		$this->clusterMapper = $this->createMock(ClusterMapper::class);
+		$this->waitlistService = $this->createMock(WaitlistService::class);
+		$this->xmpMapper = $this->createMock(XmpMapper::class);
 
 		$userManager = $this->createMock(IUserManager::class);
 		$userManager->method('userExists')->willReturn(true);
@@ -82,7 +93,19 @@ class PostWriteListenerManualFacesTest extends TestCase {
 
 		$this->listener = new PostWriteListener($this->createMock(LoggerInterface::class), $userManager,
 			$this->createMock(IUserSession::class), $this->faceMapper, $this->imageMapper,
-			$this->clusterMapper, $settingsService, $fileService);
+			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService, $this->xmpMapper);
+	}
+
+	protected function tearDown(): void {
+		$this->writing([]);
+		parent::tearDown();
+	}
+
+	/** What XmpService writes right now, as it says to the listener */
+	private function writing(array $fileIds): void {
+		$property = new \ReflectionProperty(XmpService::class, 'writing');
+		$property->setAccessible(true);
+		$property->setValue(null, $fileIds);
 	}
 
 	private function write(): void {
@@ -91,16 +114,111 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$node = $this->createMock(File::class);
 		$node->method('getOwner')->willReturn($owner);
 		$node->method('getId')->willReturn(500);
+		$node->method('getSize')->willReturn(123456);
 		$node->method('getName')->willReturn('photo.jpg');
 		$node->method('getMimeType')->willReturn('image/jpeg');
+		$node->method('getPath')->willReturn('/alice/files/Photos/photo.jpg');
 
 		$this->listener->handle(new NodeWrittenEvent($node));
 	}
 
-	private function faceInCluster(?int $clusterId): Face {
+	private function faceInCluster(?int $clusterId, int $id = 0): Face {
 		$face = new Face();
+		$face->setId($id);
 		$face->setCluster($clusterId);
 		return $face;
+	}
+
+	/**
+	 * What the user decided about the faces that go is kept on the waitlist
+	 * first, while the image still says what the old version was like, and
+	 * the analysis of the other models is marked as being of another file.
+	 * The faces set by hand stay on the photo, and are not kept twice.
+	 */
+	public function testTheDecisionsOnTheFacesThatGoAreKeptBeforeTheImageIsReset() {
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->faceMapper->method('findManualFacesOfImage')->willReturn([$this->faceInCluster(3, 11)]);
+		$this->faceMapper->method('findByImage')->willReturn([$this->faceInCluster(3, 11), $this->faceInCluster(7, 12), $this->faceInCluster(null, 13)]);
+		$this->faceMapper->method('removeAnalysisFacesFromImage')->willReturn([]);
+
+		$calls = [];
+		$this->waitlistService->expects($this->once())->method('rememberImage')
+			->with('alice', self::IMAGE_ID, [12, 13], 'Photos/photo.jpg')
+			->willReturnCallback(function () use (&$calls) {
+				$calls[] = 'remember';
+				return 2;
+			});
+		$this->imageMapper->expects($this->once())->method('markFileChanged')->with('alice', 500, 1)
+			->willReturnCallback(function () use (&$calls) {
+				$calls[] = 'others';
+			});
+		$this->imageMapper->method('resetImage')->willReturnCallback(function () use (&$calls) {
+			$calls[] = 'reset';
+		});
+
+		$this->write();
+
+		// The other models are marked first, since a photo new to the
+		// current model has no decisions to keep. Their rows are not the one
+		// the decisions are read from.
+		$this->assertSame(['others', 'remember', 'reset'], $calls);
+	}
+
+	/**
+	 * Right after a switch of the model, the current one does not know the
+	 * photo yet: what the previous model found on it is still from before
+	 * the change, and must not come along by itself.
+	 */
+	public function testAPhotoNewToTheCurrentModelMarksTheOtherModelsToo() {
+		$this->imageMapper->method('imageExists')->willReturn(null);
+		$this->imageMapper->expects($this->once())->method('markFileChanged')->with('alice', 500, 1);
+		$this->imageMapper->expects($this->once())->method('insert');
+		$this->waitlistService->expects($this->never())->method('rememberImage');
+
+		$this->write();
+	}
+
+	/**
+	 * The app wrote the names into the photo: the same picture, with a new
+	 * size in bytes. Nothing is analyzed again, and the sizes it had stay
+	 * known as the same picture.
+	 */
+	public function testTheOwnWriteOfTheNamesOnlyTellsTheNewSize() {
+		$this->writing([500 => true]);
+		$this->imageMapper->expects($this->once())->method('setFileSizeOfFile')->with('alice', 500, 123456);
+		$this->imageMapper->expects($this->never())->method('resetImage');
+		$this->imageMapper->expects($this->never())->method('markFileChanged');
+		$this->waitlistService->expects($this->never())->method('rememberImage');
+		$this->xmpMapper->expects($this->never())->method('forgetSizes');
+
+		$this->write();
+	}
+
+	/**
+	 * Anyone else writing the photo makes it another file: what sizes it
+	 * had before the app wrote into it say nothing any more.
+	 */
+	public function testAWriteOfSomeoneElseForgetsTheEarlierSizes() {
+		$this->writing([501 => true]);
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->imageMapper->expects($this->never())->method('setFileSizeOfFile');
+		$this->xmpMapper->expects($this->once())->method('forgetSizes')->with(500);
+		$this->imageMapper->expects($this->once())->method('resetImage');
+
+		$this->write();
+	}
+
+	/**
+	 * Keeping the decisions must never stop the new version from being
+	 * analyzed.
+	 */
+	public function testAFailureToKeepTheDecisionsDoesNotStopTheReset() {
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->faceMapper->method('findByImage')->willReturn([$this->faceInCluster(7, 12)]);
+		$this->waitlistService->method('rememberImage')->willThrowException(new \RuntimeException('database gone'));
+		$this->imageMapper->expects($this->once())->method('resetImage');
+
+		$this->write();
 	}
 
 	/**

@@ -37,10 +37,13 @@ use OCA\FaceRecognition\BackgroundJob\Tasks\CheckRequirementsTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\CreateClustersTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\DisabledUserRemovalTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\EnumerateImagesMissingFacesTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\ImageMetaBackfillTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\ImageProcessingTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\ManualFaceDescriptorTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\ManualRegionTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\StaleImagesRemovalTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\WaitlistTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\XmpTask;
 
 use Psr\Log\LoggerInterface;
 
@@ -249,7 +252,14 @@ class BackgroundService {
 				$task_classes[] = ManualRegionTask::class;
 				$task_classes[] = EnumerateImagesMissingFacesTask::class;
 				$task_classes[] = ImageProcessingTask::class;
+				// The decisions that wait for their photos are applied once
+				// the photos are analyzed, and before the clustering, so that
+				// the clusters grow around the faces that are named.
+				$task_classes[] = ImageMetaBackfillTask::class;
+				$task_classes[] = WaitlistTask::class;
 				$task_classes[] = CreateClustersTask::class;
+				// What the user sees, written into the photos.
+				$task_classes[] = XmpTask::class;
 				break;
 			case 'default-mode':
 			default:
@@ -259,7 +269,12 @@ class BackgroundService {
 				// the same run, and before the analysis, see above.
 				$task_classes[] = ManualFaceDescriptorTask::class;
 				$task_classes[] = ManualRegionTask::class;
+				// What the last run analyzed, see the other modes.
+				$task_classes[] = ImageMetaBackfillTask::class;
+				$task_classes[] = WaitlistTask::class;
 				$task_classes[] = CreateClustersTask::class;
+				// What the user sees, written into the photos.
+				$task_classes[] = XmpTask::class;
 				$task_classes[] = AddMissingImagesTask::class;
 				$task_classes[] = EnumerateImagesMissingFacesTask::class;
 				$task_classes[] = ImageProcessingTask::class;

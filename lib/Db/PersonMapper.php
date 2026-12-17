@@ -88,7 +88,7 @@ class PersonMapper extends QBMapper {
 	}
 
 	/**
-	 * Every person that has at least one cluster of the given model.
+	 * Every person that has at least one visible cluster of the given model.
 	 *
 	 * @return Person[]
 	 */
@@ -100,6 +100,8 @@ class PersonMapper extends QBMapper {
 			->innerJoin('p', 'facerecog_clusters', 'c', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
 			->andWhere($qb->expr()->eq('c.model', $qb->createNamedParameter($modelId)))
+			// A person whose clusters are all hidden is hidden as well.
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->orderBy('p.name', 'ASC');
 
 		return $this->findEntities($qb);
@@ -121,6 +123,7 @@ class PersonMapper extends QBMapper {
 			->innerJoin('p', 'facerecog_clusters', 'c', $qb->expr()->eq('c.person', 'p.id'))
 			->where($qb->expr()->eq('p.user', $qb->createNamedParameter($userId)))
 			->andWhere($qb->expr()->eq('c.model', $qb->createNamedParameter($modelId)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->like($qb->func()->lower('p.name'), $qb->createParameter('query')))
 			->orderBy('p.name', 'ASC');
 
@@ -133,6 +136,67 @@ class PersonMapper extends QBMapper {
 
 	public function countPersons(string $userId, int $modelId): int {
 		return count($this->findAll($userId, $modelId));
+	}
+
+	/**
+	 * Every person of the user, whatever model their clusters are of and
+	 * whether they are hidden or not.
+	 */
+	public function countAllPersons(string $userId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('id', 'n'))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)));
+
+		$result = $qb->executeQuery();
+		$count = (int) $result->fetchOne();
+		$result->closeCursor();
+
+		return $count;
+	}
+
+	/**
+	 * The people of the user that keep a cluster when everything but what was
+	 * set by hand is grouped again in the given model: those with a face set
+	 * by hand in a cluster of that model, and those with a cluster of another
+	 * model, which is not touched.
+	 */
+	public function countPersonsKeptByManualFaces(string $userId, int $modelId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('c.person')
+			->from('facerecog_clusters', 'c')
+			->leftJoin('c', 'facerecog_faces', 'f', $qb->expr()->eq('f.cluster', 'c.id'))
+			->where($qb->expr()->eq('c.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->isNotNull('c.person'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->neq('c.model', $qb->createNamedParameter($modelId)),
+				$qb->expr()->eq('f.is_manual', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			));
+
+		$result = $qb->executeQuery();
+		$count = count($result->fetchAll());
+		$result->closeCursor();
+
+		return $count;
+	}
+
+	/**
+	 * The people of the user that are gone when the data of the model is
+	 * deleted: all but those with a cluster of another model.
+	 */
+	public function countPersonsLostWithModel(string $userId, int $modelId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('c.person')
+			->from('facerecog_clusters', 'c')
+			->where($qb->expr()->eq('c.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->isNotNull('c.person'))
+			->andWhere($qb->expr()->neq('c.model', $qb->createNamedParameter($modelId)));
+
+		$result = $qb->executeQuery();
+		$kept = count($result->fetchAll());
+		$result->closeCursor();
+
+		return $this->countAllPersons($userId) - $kept;
 	}
 
 	/**
