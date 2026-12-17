@@ -90,6 +90,13 @@ class ClusterControllerTest extends TestCase {
 		});
 	}
 
+	private function controllerWith(ClusterMapper $clusterMapper): ClusterController {
+		return new ClusterController('facerecognition', $this->createMock(IRequest::class),
+			$this->faceMapper, $this->imageMapper, $clusterMapper, $this->personMapper,
+			$this->createMock(ClusterLinkService::class), $this->createMock(SettingsService::class),
+			$this->createMock(UrlService::class), self::USER);
+	}
+
 	private function makeCluster(int $id, ?int $personId): Cluster {
 		$cluster = new Cluster();
 		$cluster->setId($id);
@@ -185,6 +192,38 @@ class ClusterControllerTest extends TestCase {
 		$this->assertEquals('Bob', $resp->getData()['name']);
 	}
 
+	/**
+	 * Naming a hidden cluster, as the review of the hidden ones does, shows it
+	 * again: hiding keeps the name, and only visible clusters are listed.
+	 */
+	public function testNamingAHiddenClusterShowsItAgain() {
+		$hidden = $this->createMock(ClusterMapper::class);
+		$hidden->method('find')->willReturnCallback(function () {
+			$cluster = $this->makeCluster(3, null);
+			$cluster->setIsVisible(false);
+			return $cluster;
+		});
+		$this->personMapper->method('findOrCreateByName')->willReturn($this->makePerson(5, 'Bob'));
+		$this->personMapper->method('find')->willReturn($this->makePerson(5, 'Bob'));
+		$hidden->expects($this->once())->method('setPerson')->with(3, 5);
+		$hidden->expects($this->once())->method('setVisibility')->with(3, true);
+
+		$this->controllerWith($hidden)->updateName(3, 'Bob');
+	}
+
+	public function testTakingTheNameOfAHiddenClusterKeepsItHidden() {
+		$hidden = $this->createMock(ClusterMapper::class);
+		$hidden->method('find')->willReturnCallback(function () {
+			$cluster = $this->makeCluster(3, 5);
+			$cluster->setIsVisible(false);
+			return $cluster;
+		});
+		$hidden->expects($this->once())->method('setPerson')->with(3, null);
+		$hidden->expects($this->never())->method('setVisibility');
+
+		$this->controllerWith($hidden)->updateName(3, '');
+	}
+
 	// --- setVisibility ----------------------------------------------------
 
 	public function testAnOwnClusterIsHidden() {
@@ -195,7 +234,7 @@ class ClusterControllerTest extends TestCase {
 
 	/**
 	 * The cluster comes from the request: one of somebody else is not hidden,
-	 * which would take its name away too, and it is not said to exist.
+	 * and it is not said to exist.
 	 */
 	public function testAClusterOfAnotherUserIsNotHidden() {
 		$this->clusterMapper->expects($this->never())->method('setVisibility');

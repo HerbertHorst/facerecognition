@@ -377,14 +377,12 @@ class ClusterMapper extends QBMapper {
 	}
 
 	/**
-	 * Ignoring a cluster also forgets who it was, since the user is saying they
-	 * are not interested in it.
+	 * Hides a cluster from the lists, or shows it again. Who it is stays, so
+	 * that showing it again brings the name back.
 	 *
 	 * @return void
 	 */
 	public function setVisibility(int $clusterId, bool $visible): void {
-		// The person stays: hiding is a decision about whether to see the
-		// cluster, not about who it is. Showing it again brings the name back.
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
 			->set('is_visible', $qb->createNamedParameter($visible, IQueryBuilder::PARAM_BOOL))

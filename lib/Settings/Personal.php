@@ -74,10 +74,12 @@ class Personal implements ISettings {
 					$unamedCount++;
 			}
 
+			// A hidden person counts whatever its size, as in the review of
+			// the hidden clusters: it is the only place to show it again.
 			$clusters = $this->clusterMapper->findIgnored($this->userId, $modelId);
 			foreach ($clusters as $cluster) {
 				$clusterSize = $this->clusterMapper->countClusterFaces($cluster->getId());
-				if ($clusterSize >= $minClusterSize)
+				if ($clusterSize >= $minClusterSize || !is_null($cluster->getPerson()))
 					$hiddenCount++;
 			}
 		}

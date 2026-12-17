@@ -191,7 +191,7 @@
             const built = buildDialog(
                 id,
                 t('facerecognition', 'Hide person'),
-                t('facerecognition', 'You can still see that person in the photos, but assigning a name will only be for that photo.')
+                t('facerecognition', 'The person is not listed any more, and its faces are not suggested. The name stays: under "Review ignored people" you can show it again.')
             );
 
             built.content.appendChild(el('br'));
@@ -404,12 +404,18 @@
             return promise;
         },
 
-        assignIgnored: function (faces, callback) {
+        /**
+         * A cluster the user hid. One hidden with its name keeps it, and
+         * saving the name shows it again.
+         */
+        assignIgnored: function (faces, name, callback) {
             const id = 'fr-assign-ignored-dialog';
             const built = buildDialog(
                 id,
-                t('facerecognition', 'Add name'),
-                t('facerecognition', 'Please assign a name to this person.')
+                name ? t('facerecognition', 'Hidden: {name}', { name: name }) : t('facerecognition', 'Add name'),
+                name
+                    ? t('facerecognition', 'You hid this person. Save to show it again with this name, or give it another one.')
+                    : t('facerecognition', 'Please assign a name to this person.')
             );
 
             built.content.appendChild(el('br'));
@@ -425,6 +431,9 @@
                 placeholder: t('facerecognition', 'Please assign a name to this person.'),
             });
             built.content.appendChild(input);
+            if (name) {
+                input.value = name;
+            }
 
             attachAutocomplete(input);
 

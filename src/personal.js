@@ -1,4 +1,14 @@
-import { showError, showInfo, showWarning } from '@nextcloud/dialogs';
+import { showError, showInfo, showSuccess, showWarning } from '@nextcloud/dialogs';
+
+import {
+    KEEP_MANUAL,
+    KEEP_NAMED,
+    KEEP_NONE,
+    chooseRegroup,
+    confirmDeleteAll,
+    confirmDisable,
+    confirmPassword,
+} from './settingsDialogs.js';
 
 (function (OC, window) {
 'use strict';
@@ -284,10 +294,11 @@ View.prototype = {
     },
     setEnabledUser: function (enabled) {
         const self = this;
-        postForm(OC.generateUrl('apps/facerecognition/setuservalue'), {
-            type: 'enabled',
-            value: enabled,
-        }).then(function () {
+        // Switching it off deletes everything, and goes through the password.
+        const request = enabled
+            ? postForm(OC.generateUrl('apps/facerecognition/setuservalue'), { type: 'enabled', value: true })
+            : requestJson(OC.generateUrl('apps/facerecognition/disable'), 'POST');
+        return request.then(function () {
             if (enabled) {
                 showInfo(t('facerecognition', 'The analysis is enabled, please be patient, you will soon see your friends here.'));
             } else {
@@ -297,7 +308,63 @@ View.prototype = {
             self.reload();
         }).catch(function () {
             showError(t('facerecognition', 'There was an error trying to change the analysis state'));
+            self.renderContent();
         });
+    },
+    /**
+     * Groups the persons of the account again, keeping what the user picks.
+     * Only the own account: the administrator has occ for every account.
+     */
+    regroupDialog: async function () {
+        const self = this;
+        let cost;
+        try {
+            cost = await getJson(OC.generateUrl('apps/facerecognition/regroup'));
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to group your persons again'));
+            return;
+        }
+        const scope = await chooseRegroup(cost, { scopes: [KEEP_NAMED, KEEP_MANUAL], forAllAccounts: false });
+        if (scope === null) return;
+        if (scope !== KEEP_NAMED && !(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+        try {
+            await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + scope), 'POST');
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to group your persons again'));
+            return;
+        }
+        if (scope === KEEP_NAMED) {
+            showSuccess(t('facerecognition', 'The unnamed faces are grouped again on the next run of the background job. All the names stay.'));
+        } else {
+            showSuccess(t('facerecognition', 'Only what you set by hand kept its name. The faces are grouped again on the next run of the background job.'));
+            self.reload();
+        }
+    },
+    deleteAllDialog: async function () {
+        const self = this;
+        let cost;
+        try {
+            cost = await getJson(OC.generateUrl('apps/facerecognition/regroup'));
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to delete your persons'));
+            return;
+        }
+        if (await confirmDeleteAll(cost) !== true) return;
+        if (!(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+        try {
+            await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + KEEP_NONE), 'POST');
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to delete your persons'));
+            return;
+        }
+        showSuccess(t('facerecognition', 'All persons were deleted. The faces are grouped again on the next run of the background job.'));
+        self.reload();
     },
     renameUnassignedClusterDialog: function () {
         const self = this;
@@ -349,7 +416,7 @@ View.prototype = {
             }
             return;
         }
-        window.FrDialogs.assignIgnored(cluster.faces, function (result, name) {
+        window.FrDialogs.assignIgnored(cluster.faces, cluster.name || null, function (result, name) {
             if (result === true) {
                 if (name !== null) {
                     if (name.length > 0) {
@@ -402,8 +469,17 @@ View.prototype = {
             context.persons = this._persons.getPersons();
             context.reviewPeopleMsg = t('facerecognition', 'Review people found');
             context.reviewIgnoredMsg = t('facerecognition', 'Review ignored people');
+            context.manageTitle = t('facerecognition', 'Groups and names');
+            context.manageHint = t('facerecognition', 'Group the faces of your account again, or start over. Both only change your own account.');
+            context.regroupLabel = t('facerecognition', 'Group the persons again …');
+            context.deleteAllLabel = t('facerecognition', 'Delete all persons and assignments');
             context.emptyMsg = t('facerecognition', 'Your friends have not been recognized yet');
             context.emptyHint = t('facerecognition', 'Please, be patient');
+            if (this._hasHidden) {
+                // Hiding keeps the names: they are not gone, only hidden.
+                context.emptyMsg = t('facerecognition', 'All your persons are hidden');
+                context.emptyHint = t('facerecognition', 'They keep their names. You can show them again under "Review ignored people".');
+            }
         }
 
         const person = this._persons.getActivePerson();
@@ -444,24 +520,35 @@ View.prototype = {
 
         const enableEl = $('#enableFacerecognition', root);
         if (enableEl) {
-            enableEl.addEventListener('click', function () {
+            enableEl.addEventListener('click', async function () {
                 const enabled = this.checked;
-                if (enabled === false) {
-                    OC.dialogs.confirm(
-                        t('facerecognition', 'You will lose all the information analyzed, and if you re-enable it, you will start from scratch.'),
-                        t('facerecognition', 'Do you want to deactivate the grouping by faces?'),
-                        function (result) {
-                            if (result === true) {
-                                self.setEnabledUser(false);
-                            } else {
-                                enableEl.checked = true;
-                            }
-                        },
-                        true
-                    );
-                } else {
+                if (enabled) {
                     self.setEnabledUser(true);
+                    return;
                 }
+                // Stays on until the user confirmed, with their password.
+                enableEl.checked = true;
+                if (await confirmDisable() !== true) return;
+                if (!(await confirmPassword())) {
+                    showInfo(t('facerecognition', 'Nothing was changed.'));
+                    return;
+                }
+                enableEl.checked = false;
+                self.setEnabledUser(false);
+            });
+        }
+
+        const regroup = $('#regroup-persons', root);
+        if (regroup) {
+            regroup.addEventListener('click', function () {
+                self.regroupDialog();
+            });
+        }
+
+        const deleteAll = $('#delete-all-persons', root);
+        if (deleteAll) {
+            deleteAll.addEventListener('click', function () {
+                self.deleteAllDialog();
             });
         }
 
@@ -556,6 +643,7 @@ View.prototype = {
                 window.FrDialogs.hide([person], function (result) {
                     if (result === true) {
                         self._persons.setVisibility(person.name, false).then(function () {
+                            self._hasHidden = true;
                             self._persons.unsetActive();
                             self.reload();
                         }).catch(function () {
@@ -589,6 +677,7 @@ View.prototype = {
                 window.FrDialogs.hide([person.faces[0]], function (result) {
                     if (result === true) {
                         self._persons.setClusterVisibility(id, false).then(function () {
+                            self._hasHidden = true;
                             self.renderContent();
                         }).catch(function () {
                             showError(t('facerecognition', 'An error occurred while hiding this group of faces'));

@@ -1,6 +1,16 @@
 'use strict';
 
-import { showError, showSuccess } from '@nextcloud/dialogs';
+import { showError, showInfo, showSuccess } from '@nextcloud/dialogs';
+
+import {
+    KEEP_MANUAL,
+    KEEP_NAMED,
+    KEEP_NONE,
+    askReanalyze,
+    chooseRegroup,
+    confirmDeleteAll,
+    confirmPassword,
+} from './settingsDialogs.js';
 
 (function () {
     const state = {
@@ -129,273 +139,267 @@ import { showError, showSuccess } from '@nextcloud/dialogs';
     }
 
     /*
-     * ImageArea
+     * Settings, applied together from the bar at the bottom.
+     *
+     * Each setting remembers the value it has on the server. A setting whose
+     * value differs from it is a change waiting for "Apply": the bar counts
+     * them, "Discard" and the undo icon of the row take them back.
      */
-    function getImageArea() {
-        getJson(OC.generateUrl('apps/facerecognition/getappvalue'), {
-            type: 'analysis_image_area',
-        }).then((data) => {
-            if (data.status === state.OK) {
-                const imageArea = parseInt(data.value);
-                const rangeEl = $('#image-area-range');
-                const valueEl = $('#image-area-value');
-                if (rangeEl) rangeEl.value = imageArea;
-                setText(valueEl, getFourByThreeRelation(imageArea));
-            }
-        }).catch(() => { /* ignore */ });
+    const settings = [
+        {
+            key: 'analysis_image_area',
+            range: '#image-area-range',
+            value: '#image-area-value',
+            restore: '#restore-image-area',
+            parse: (value) => parseInt(value),
+            format: (value) => getFourByThreeRelation(value),
+        },
+        {
+            key: 'sensitivity',
+            range: '#sensitivity-range',
+            value: '#sensitivity-value',
+            restore: '#restore-sensitivity',
+            parse: (value) => parseFloat(value),
+            format: (value) => value,
+            regroups: true,
+        },
+        {
+            key: 'min_confidence',
+            range: '#min-confidence-range',
+            value: '#min-confidence-value',
+            restore: '#restore-min-confidence',
+            parse: (value) => parseFloat(value),
+            format: (value) => value,
+            regroups: true,
+        },
+        {
+            key: 'min_faces_in_cluster',
+            range: '#min-no-faces-range',
+            value: '#min-no-faces-value',
+            restore: '#restore-min-no-faces',
+            parse: (value) => parseInt(value),
+            format: (value) => value,
+        },
+        {
+            key: 'manual_search_enabled',
+            checkbox: '#manual-search-checkbox',
+            note: '#manual-search-note',
+        },
+    ];
+
+    function current(setting) {
+        if (setting.checkbox) {
+            return $(setting.checkbox).checked ? 'true' : 'false';
+        }
+        return String(setting.parse($(setting.range).value));
     }
 
-    function bindImageArea() {
-        const range = $('#image-area-range');
-        const value = $('#image-area-value');
-        const restore = $('#restore-image-area');
-        const save = $('#save-image-area');
-        if (!range) return;
-
-        range.addEventListener('input', () => {
-            setText(value, getFourByThreeRelation(range.value));
-            show(restore);
-            show(save);
-        });
-
-        if (restore) {
-            restore.addEventListener('click', (event) => {
-                event.preventDefault();
-                getImageArea();
-                hide(restore);
-                hide(save);
-            });
-        }
-
-        if (save) {
-            save.addEventListener('click', (event) => {
-                event.preventDefault();
-                postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
-                    type: 'analysis_image_area',
-                    value: range.value.toString(),
-                }).then((data) => {
-                    if (data.status === state.SUCCESS) {
-                        showSuccess(t('facerecognition', 'The changes were saved. It will be taken into account in the next analysis.'));
-                        hide(restore);
-                        hide(save);
-                    } else {
-                        const suggestedImageArea = parseInt(data.value);
-                        range.value = suggestedImageArea;
-                        setText(value, getFourByThreeRelation(suggestedImageArea));
-                        let message = t('facerecognition', 'The change could not be applied.');
-                        message += ' - ' + data.message;
-                        showError(message);
-                    }
-                }).catch(() => { /* ignore */ });
-            });
-        }
+    function isChanged(setting) {
+        return setting.saved !== undefined && current(setting) !== setting.saved;
     }
 
-    /*
-     * Sensitivity
-     */
-    function getSensitivity() {
-        getJson(OC.generateUrl('apps/facerecognition/getappvalue'), {
-            type: 'sensitivity',
-        }).then((data) => {
-            if (data.status === state.OK) {
-                const sensitivity = parseFloat(data.value);
-                const rangeEl = $('#sensitivity-range');
-                const valueEl = $('#sensitivity-value');
-                if (rangeEl) rangeEl.value = sensitivity;
-                setText(valueEl, sensitivity);
-            }
-        }).catch(() => { /* ignore */ });
+    function changedSettings() {
+        return settings.filter(isChanged);
     }
 
-    function bindSensitivity() {
-        const range = $('#sensitivity-range');
-        const value = $('#sensitivity-value');
-        const restore = $('#restore-sensitivity');
-        const save = $('#save-sensitivity');
-        if (!range) return;
-
-        range.addEventListener('input', () => {
-            setText(value, range.value);
-            show(restore);
-            show(save);
-        });
-
-        if (restore) {
-            restore.addEventListener('click', (event) => {
-                event.preventDefault();
-                getSensitivity();
-                hide(restore);
-                hide(save);
-            });
-        }
-
-        if (save) {
-            save.addEventListener('click', (event) => {
-                event.preventDefault();
-                postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
-                    type: 'sensitivity',
-                    value: range.value.toString(),
-                }).then((data) => {
-                    if (data.status === state.SUCCESS) {
-                        showSuccess(t('facerecognition', 'The changes were saved. It will be taken into account in the next analysis.'));
-                        hide(restore);
-                        hide(save);
-                    }
-                }).catch(() => { /* ignore */ });
-            });
-        }
-    }
-
-    /*
-     * Confidence
-     */
-    function getMinConfidence() {
-        getJson(OC.generateUrl('apps/facerecognition/getappvalue'), {
-            type: 'min_confidence',
-        }).then((data) => {
-            if (data.status === state.OK) {
-                const confidence = parseFloat(data.value);
-                const rangeEl = $('#min-confidence-range');
-                const valueEl = $('#min-confidence-value');
-                if (rangeEl) rangeEl.value = confidence;
-                setText(valueEl, confidence);
-            }
-        }).catch(() => { /* ignore */ });
-    }
-
-    function bindMinConfidence() {
-        const range = $('#min-confidence-range');
-        const value = $('#min-confidence-value');
-        const restore = $('#restore-min-confidence');
-        const save = $('#save-min-confidence');
-        if (!range) return;
-
-        range.addEventListener('input', () => {
-            setText(value, range.value);
-            show(restore);
-            show(save);
-        });
-
-        if (restore) {
-            restore.addEventListener('click', (event) => {
-                event.preventDefault();
-                getMinConfidence();
-                hide(restore);
-                hide(save);
-            });
-        }
-
-        if (save) {
-            save.addEventListener('click', (event) => {
-                event.preventDefault();
-                postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
-                    type: 'min_confidence',
-                    value: range.value.toString(),
-                }).then((data) => {
-                    if (data.status === state.SUCCESS) {
-                        showSuccess(t('facerecognition', 'The changes were saved. It will be taken into account in the next analysis.'));
-                        hide(restore);
-                        hide(save);
-                    }
-                }).catch(() => { /* ignore */ });
-            });
-        }
-    }
-
-    /*
-     * Min Cluster Size
-     */
-    function getMinFacesInCluster() {
-        getJson(OC.generateUrl('apps/facerecognition/getappvalue'), {
-            type: 'min_faces_in_cluster',
-        }).then((data) => {
-            if (data.status === state.OK) {
-                const noFaces = parseInt(data.value);
-                const rangeEl = $('#min-no-faces-range');
-                const valueEl = $('#min-no-faces-value');
-                if (rangeEl) rangeEl.value = noFaces;
-                setText(valueEl, noFaces);
-            }
-        }).catch(() => { /* ignore */ });
-    }
-
-    function bindMinFacesInCluster() {
-        const range = $('#min-no-faces-range');
-        const value = $('#min-no-faces-value');
-        const restore = $('#restore-min-no-faces');
-        const save = $('#save-min-no-faces');
-        if (!range) return;
-
-        range.addEventListener('input', () => {
-            setText(value, range.value);
-            show(restore);
-            show(save);
-        });
-
-        if (restore) {
-            restore.addEventListener('click', (event) => {
-                event.preventDefault();
-                getMinFacesInCluster();
-                hide(restore);
-                hide(save);
-            });
-        }
-
-        if (save) {
-            save.addEventListener('click', (event) => {
-                event.preventDefault();
-                postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
-                    type: 'min_faces_in_cluster',
-                    value: range.value.toString(),
-                }).then((data) => {
-                    if (data.status === state.SUCCESS) {
-                        showSuccess(t('facerecognition', 'Done'));
-                        hide(restore);
-                        hide(save);
-                    }
-                }).catch(() => { /* ignore */ });
-            });
-        }
-    }
-
-    /*
-     * Search of the faces marked by hand
-     */
-    function bindManualSearch() {
-        const checkbox = $('#manual-search-checkbox');
-        const note = $('#manual-search-note');
-        if (!checkbox) return;
-
-        checkbox.addEventListener('change', () => {
-            const enabled = checkbox.checked;
-            // The note comes with the option, before the answer of the server:
-            // it is what the administrator has to read when switching it on.
-            if (enabled) {
-                show(note);
+    /** Shows the value of the setting as it is now in the form. */
+    function render(setting) {
+        if (setting.checkbox) {
+            // The note comes with the option, before it is applied: it is
+            // what the administrator has to read when switching it on.
+            if ($(setting.checkbox).checked) {
+                show($(setting.note));
             } else {
-                hide(note);
+                hide($(setting.note));
             }
-            postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
-                type: 'manual_search_enabled',
-                value: enabled ? 'true' : 'false',
-            }).then((data) => {
-                if (data.status !== state.SUCCESS) {
-                    throw new Error('Not saved');
-                }
-                showSuccess(enabled
-                    ? t('facerecognition', 'The marked areas are searched for faces from the next run of the background job on.')
-                    : t('facerecognition', 'The marked areas are not searched for faces any more.'));
-            }).catch(() => {
-                checkbox.checked = !enabled;
-                if (enabled) {
-                    hide(note);
-                } else {
-                    show(note);
-                }
-                showError(t('facerecognition', 'The change could not be applied.'));
-            });
+        } else {
+            setText($(setting.value), setting.format($(setting.range).value));
+            if (isChanged(setting)) {
+                show($(setting.restore));
+            } else {
+                hide($(setting.restore));
+            }
+        }
+        renderBar();
+    }
+
+    /** Puts the value the server has back in the form. */
+    function restore(setting) {
+        if (setting.saved === undefined) return;
+        if (setting.checkbox) {
+            $(setting.checkbox).checked = (setting.saved === 'true');
+        } else {
+            $(setting.range).value = setting.saved;
+        }
+        render(setting);
+    }
+
+    function renderBar() {
+        const bar = $('#fr-apply-bar');
+        if (!bar) return;
+        const changes = changedSettings().length;
+        if (changes > 0) {
+            setText($('#fr-apply-count'), n('facerecognition', '%n unsaved change', '%n unsaved changes', changes));
+            bar.hidden = false;
+        } else {
+            bar.hidden = true;
+        }
+    }
+
+    function load(setting) {
+        if (setting.checkbox) {
+            setting.saved = $(setting.checkbox).checked ? 'true' : 'false';
+            render(setting);
+            return Promise.resolve();
+        }
+        return getJson(OC.generateUrl('apps/facerecognition/getappvalue'), {
+            type: setting.key,
+        }).then((data) => {
+            if (data.status === state.OK) {
+                const range = $(setting.range);
+                range.value = setting.parse(data.value);
+                // What the range made of it, since it rounds to its step.
+                setting.saved = String(setting.parse(range.value));
+                render(setting);
+            }
+        }).catch(() => { /* ignore */ });
+    }
+
+    function bindSettings() {
+        settings.forEach((setting) => {
+            const input = $(setting.checkbox || setting.range);
+            if (!input) return;
+            input.addEventListener(setting.checkbox ? 'change' : 'input', () => render(setting));
+            const undo = setting.restore ? $(setting.restore) : null;
+            if (undo) {
+                undo.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    restore(setting);
+                });
+            }
         });
+
+        const discard = $('#fr-apply-discard');
+        if (discard) {
+            discard.addEventListener('click', () => settings.forEach(restore));
+        }
+        const apply = $('#fr-apply-save');
+        if (apply) {
+            apply.addEventListener('click', () => {
+                apply.disabled = true;
+                applyChanges().finally(() => {
+                    apply.disabled = false;
+                    renderBar();
+                });
+            });
+        }
+
+        // Leaving the page with changes that were not applied loses them.
+        window.addEventListener('beforeunload', (event) => {
+            if (changedSettings().length > 0) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+    }
+
+    function postJson(url) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'OCS-APIRequest': 'true', 'requesttoken': OC.requestToken },
+            credentials: 'same-origin',
+        }).then((response) => {
+            if (!response.ok) {
+                throw new Error('Request failed: ' + response.status);
+            }
+            return response.json();
+        });
+    }
+
+    /**
+     * Asks what has to be asked, then saves the changes. Nothing is saved when
+     * a question is cancelled.
+     */
+    async function applyChanges() {
+        const changes = changedSettings();
+        if (changes.length === 0) return;
+
+        // A change of the clustering asks what happens to the names of the
+        // own account, if it has any. Every other account keeps them.
+        let scope = KEEP_NAMED;
+        if (changes.some((setting) => setting.regroups)) {
+            let cost;
+            try {
+                cost = await getJson(OC.generateUrl('apps/facerecognition/regroup'));
+            } catch (e) {
+                showError(t('facerecognition', 'The change could not be applied.'));
+                return;
+            }
+            if (cost.hasPersons) {
+                scope = await chooseRegroup(cost, { scopes: [KEEP_NAMED, KEEP_MANUAL, KEEP_NONE], forAllAccounts: true });
+                if (scope === null) return;
+                if (scope === KEEP_NONE && await confirmDeleteAll(cost) !== true) return;
+            }
+        }
+
+        let reanalyze = false;
+        if (changes.some((setting) => setting.key === 'analysis_image_area')) {
+            reanalyze = await askReanalyze();
+            if (reanalyze === null) return;
+        }
+
+        if (scope !== KEEP_NAMED && !(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+
+        for (const setting of changes) {
+            let data;
+            try {
+                data = await postForm(OC.generateUrl('apps/facerecognition/setappvalue'), {
+                    type: setting.key,
+                    value: current(setting),
+                });
+            } catch (e) {
+                data = { status: state.ERROR };
+            }
+            if (data.status !== state.SUCCESS) {
+                // The server can propose another value, for the image area.
+                if (setting.range && data.value !== undefined) {
+                    $(setting.range).value = setting.parse(data.value);
+                    render(setting);
+                }
+                let message = t('facerecognition', 'The change could not be applied.');
+                if (data.message) message += ' - ' + data.message;
+                showError(message);
+                return;
+            }
+            setting.saved = current(setting);
+            render(setting);
+        }
+
+        if (scope !== KEEP_NAMED) {
+            try {
+                await postJson(OC.generateUrl('apps/facerecognition/regroup/' + scope));
+            } catch (e) {
+                showError(t('facerecognition', 'The settings were saved, but your account could not be grouped again. Nothing was deleted.'));
+                return;
+            }
+        }
+        if (reanalyze) {
+            try {
+                await postJson(OC.generateUrl('apps/facerecognition/reanalyze'));
+            } catch (e) {
+                showError(t('facerecognition', 'The settings were saved, but the photos could not be marked to be analyzed again.'));
+                return;
+            }
+        }
+
+        if (scope === KEEP_NAMED) {
+            showSuccess(t('facerecognition', 'The changes were saved. They are used from the next run of the background job on, and all the names stay.'));
+        } else {
+            showSuccess(t('facerecognition', 'The changes were saved. The faces of your account are grouped again on the next run of the background job.'));
+        }
     }
 
     /*
@@ -411,16 +415,8 @@ import { showError, showSuccess } from '@nextcloud/dialogs';
      * Bootstrap
      */
     function init() {
-        bindImageArea();
-        bindSensitivity();
-        bindMinConfidence();
-        bindMinFacesInCluster();
-        bindManualSearch();
-
-        getImageArea();
-        getSensitivity();
-        getMinConfidence();
-        getMinFacesInCluster();
+        bindSettings();
+        settings.forEach(load);
 
         checkProgress();
         window.setInterval(checkProgress, 5000);

@@ -115,3 +115,102 @@ ul.autocomplete mark {
 	background: none;
 	font-weight: 700;
 }
+
+/* Settings: what stays when the faces are grouped again */
+
+.fr-settings-dialog .fr-dialog-content p {
+	margin: 0 0 10px 0;
+}
+
+.fr-dialog-note {
+	color: var(--color-text-maxcontrast, #6b6b6b);
+	font-size: .95em;
+}
+
+.fr-option {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 8px 0;
+	padding: 8px 10px;
+	border: 1px solid var(--color-border, #ddd);
+	border-radius: var(--border-radius-large, 8px);
+}
+
+.fr-option:has(input:checked) {
+	border-color: var(--color-primary-element, #006aa3);
+	background: var(--color-primary-element-light, rgba(0, 106, 163, .08));
+}
+
+.fr-option-danger:has(input:checked) {
+	border-color: var(--color-error, #d91812);
+	background: rgba(217, 24, 18, .06);
+}
+
+.fr-option input {
+	margin-top: 3px;
+}
+
+.fr-option label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	cursor: pointer;
+}
+
+.fr-option-danger strong {
+	color: var(--color-error-text, var(--color-error, #d91812));
+}
+
+.fr-option-description {
+	color: var(--color-text-maxcontrast, #6b6b6b);
+}
+
+.fr-dialog-actions button.error,
+.fr-manage button.error {
+	background: var(--color-error, #d91812);
+	border-color: var(--color-error, #d91812);
+	color: #fff;
+}
+
+/* Admin settings: the changes are applied together */
+
+.fr-apply-bar {
+	position: sticky;
+	bottom: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 24px;
+	padding: 10px 16px;
+	border-top: 1px solid var(--color-border, #ddd);
+	background: var(--color-main-background, #fff);
+	box-shadow: 0 -4px 12px rgba(0, 0, 0, .08);
+}
+
+.fr-apply-bar[hidden] {
+	display: none;
+}
+
+.fr-apply-bar #fr-apply-count {
+	margin-right: auto;
+	font-weight: bold;
+}
+
+.fr-keeps-names {
+	font-style: italic;
+}
+
+/* Personal settings: grouping again and deleting */
+
+.fr-manage {
+	margin-top: 32px;
+	padding-top: 16px;
+	border-top: 1px solid var(--color-border, #ddd);
+}
+
+.fr-manage button {
+	margin: 4px 8px 4px 0;
+}

@@ -112,6 +112,14 @@
 			</div>
 		{{/each}}
 	</div>
+	{{#if enabled}}
+		<div class="fr-manage">
+			<h3>{{manageTitle}}</h3>
+			<p class="settings-hint">{{manageHint}}</p>
+			<button id="regroup-persons" type="button">{{regroupLabel}}</button>
+			<button id="delete-all-persons" type="button" class="error">{{deleteAllLabel}}</button>
+		</div>
+	{{/if}}
 {{else if loaded}}
 	<h2>
 		{{appName}}
@@ -135,6 +143,14 @@
 		{{emptyHint}}
 		</p>
 	</div>
+	{{#if enabled}}
+		<div class="fr-manage">
+			<h3>{{manageTitle}}</h3>
+			<p class="settings-hint">{{manageHint}}</p>
+			<button id="regroup-persons" type="button">{{regroupLabel}}</button>
+			<button id="delete-all-persons" type="button" class="error">{{deleteAllLabel}}</button>
+		</div>
+	{{/if}}
 {{else}}
 	<h2>
 		{{appName}}

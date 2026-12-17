@@ -4,4 +4,4 @@ vendor/*
 node_modules
 clover.xml
 translationtool.phar
-translationfiles
+translationfiles.phpunit.result.cache

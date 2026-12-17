@@ -247,7 +247,9 @@ class ClusterController extends Controller {
 		$clusters = $this->clusterMapper->findIgnored($this->userId, $modelId);
 		foreach ($clusters as $cluster) {
 			$clusterSize = $this->clusterMapper->countClusterFaces($cluster->getId());
-			if ($clusterSize < $minClusterSize)
+			// A hidden person is listed whatever its size: this is the only
+			// place to show it again.
+			if ($clusterSize < $minClusterSize && is_null($cluster->getPerson()))
 				continue;
 
 			$clusterFaces = $this->faceMapper->findFromCluster($this->userId, $cluster->getId(), $modelId, 40);
@@ -269,6 +271,8 @@ class ClusterController extends Controller {
 			$entry['count'] = $clusterSize;
 			$entry['id'] = $cluster->getId();
 			$entry['faces'] = $faces;
+			// Hiding keeps the name, and the review shows it.
+			$entry['name'] = is_null($cluster->getPerson()) ? null : $this->personMapper->find($this->userId, $cluster->getPerson())->getName();
 			$resp['clusters'][] = $entry;
 		}
 
@@ -383,6 +387,11 @@ class ClusterController extends Controller {
 
 		if (is_null($face_id)) {
 			$this->clusterMapper->setPerson($cluster->getId(), $personId);
+			// Naming a hidden cluster is wanting to see it: hiding keeps the
+			// name, and the lists only show the visible clusters.
+			if (!is_null($personId) && !$cluster->getIsVisible()) {
+				$this->clusterMapper->setVisibility($cluster->getId(), true);
+			}
 			$cluster = $this->clusterMapper->find($this->userId, $id);
 		} else {
 			$cluster = $this->clusterMapper->detachFace($cluster->getId(), (int) $face_id, $personId);
