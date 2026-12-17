@@ -4,11 +4,14 @@ import {
     KEEP_MANUAL,
     KEEP_NAMED,
     KEEP_NONE,
+    autoBackupIsOn,
     chooseRegroup,
     confirmDeleteAll,
     confirmDisable,
     confirmPassword,
+    writeSafetyBackup,
 } from './settingsDialogs.js';
+import { CHANGED, NAMES_CHANGED, mountBackupSection } from './backupSection.js';
 
 (function (OC, window) {
 'use strict';
@@ -71,6 +74,20 @@ function postForm(url, data) {
         }
         return response.json();
     });
+}
+
+/**
+ * Writes the backup the user asked for before names are deleted. False, and
+ * nothing may be deleted, when it could not be written.
+ */
+async function safetyBackup() {
+    try {
+        await writeSafetyBackup((url) => requestJson(url, 'POST'));
+        return true;
+    } catch (e) {
+        showError(t('facerecognition', 'The backup could not be written. Nothing was changed.'));
+        return false;
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -306,6 +323,7 @@ View.prototype = {
             }
             self._enabled = enabled;
             self.reload();
+            document.dispatchEvent(new CustomEvent(CHANGED));
         }).catch(function () {
             showError(t('facerecognition', 'There was an error trying to change the analysis state'));
             self.renderContent();
@@ -324,12 +342,18 @@ View.prototype = {
             showError(t('facerecognition', 'There was an error trying to group your persons again'));
             return;
         }
-        const scope = await chooseRegroup(cost, { scopes: [KEEP_NAMED, KEEP_MANUAL], forAllAccounts: false });
-        if (scope === null) return;
+        const answer = await chooseRegroup(cost, {
+            scopes: [KEEP_NAMED, KEEP_MANUAL],
+            forAllAccounts: false,
+            backup: await autoBackupIsOn(getJson),
+        });
+        if (answer === null) return;
+        const scope = answer.scope;
         if (scope !== KEEP_NAMED && !(await confirmPassword())) {
             showInfo(t('facerecognition', 'Nothing was changed.'));
             return;
         }
+        if (answer.backup && !(await safetyBackup())) return;
         try {
             await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + scope), 'POST');
         } catch (e) {
@@ -341,6 +365,7 @@ View.prototype = {
         } else {
             showSuccess(t('facerecognition', 'Only what you set by hand kept its name. The faces are grouped again on the next run of the background job.'));
             self.reload();
+            document.dispatchEvent(new CustomEvent(CHANGED));
         }
     },
     deleteAllDialog: async function () {
@@ -352,11 +377,13 @@ View.prototype = {
             showError(t('facerecognition', 'There was an error trying to delete your persons'));
             return;
         }
-        if (await confirmDeleteAll(cost) !== true) return;
+        const answer = await confirmDeleteAll(cost, { backup: await autoBackupIsOn(getJson) });
+        if (answer === null) return;
         if (!(await confirmPassword())) {
             showInfo(t('facerecognition', 'Nothing was changed.'));
             return;
         }
+        if (answer.backup && !(await safetyBackup())) return;
         try {
             await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + KEEP_NONE), 'POST');
         } catch (e) {
@@ -365,6 +392,7 @@ View.prototype = {
         }
         showSuccess(t('facerecognition', 'All persons were deleted. The faces are grouped again on the next run of the background job.'));
         self.reload();
+        document.dispatchEvent(new CustomEvent(CHANGED));
     },
     renameUnassignedClusterDialog: function () {
         const self = this;
@@ -378,6 +406,7 @@ View.prototype = {
             }
             return;
         }
+        const hint = cluster.hint ? { person: cluster.hint.person, faces: cluster.hint.faces, rest: cluster.count } : undefined;
         window.FrDialogs.assignName(cluster.faces, function (result, name) {
             if (result === true) {
                 if (name !== null) {
@@ -402,7 +431,7 @@ View.prototype = {
                     self.reload();
                 }
             }
-        });
+        }, hint);
     },
     renameIgnoredClusterDialog: function () {
         const self = this;
@@ -528,11 +557,13 @@ View.prototype = {
                 }
                 // Stays on until the user confirmed, with their password.
                 enableEl.checked = true;
-                if (await confirmDisable() !== true) return;
+                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson) });
+                if (answer === null) return;
                 if (!(await confirmPassword())) {
                     showInfo(t('facerecognition', 'Nothing was changed.'));
                     return;
                 }
+                if (answer.backup && !(await safetyBackup())) return;
                 enableEl.checked = false;
                 self.setEnabledUser(false);
             });
@@ -807,6 +838,17 @@ Handlebars.registerHelper('suggestionsTitleFmt', function (name) {
  */
 const persons = new Persons(OC.generateUrl('/apps/facerecognition'));
 const view = new View(persons);
+
+const backupContainer = document.getElementById('fr-backup');
+if (backupContainer) {
+    mountBackupSection(backupContainer);
+}
+// What the backup section applied shows in the persons.
+document.addEventListener(NAMES_CHANGED, function () {
+    if (persons.getActivePerson() === undefined) {
+        view.reload();
+    }
+});
 
 const personName = getPersonNameUrl();
 if (personName !== undefined) {

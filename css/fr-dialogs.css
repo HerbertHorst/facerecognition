@@ -214,3 +214,280 @@ ul.autocomplete mark {
 .fr-manage button {
 	margin: 4px 8px 4px 0;
 }
+
+/* The checkbox to write a backup before names are deleted */
+
+.fr-backup-choice {
+	margin: 12px 0 4px 0;
+}
+
+.fr-backup-choice.fr-disabled label {
+	opacity: .5;
+}
+
+.fr-dialog-hint {
+	margin: 8px 0;
+	padding: 8px 10px;
+	border-left: 3px solid var(--color-primary-element, #006aa3);
+	background: var(--color-primary-element-light, rgba(0, 106, 163, .08));
+}
+
+/* Personal settings: the backup */
+
+#fr-backup .fr-backup-auto .settings-hint {
+	margin: 0 0 8px 28px;
+}
+
+#fr-backup .fr-backup-last {
+	margin: 8px 0;
+}
+
+#fr-backup .fr-backup-last a,
+.fr-wl-file a {
+	text-decoration: underline;
+}
+
+#fr-backup .fr-backup-actions button {
+	margin: 4px 8px 4px 0;
+}
+
+#fr-backup .fr-backup-import {
+	margin: 12px 0;
+}
+
+#fr-backup .fr-backup-import .icon-loading-small {
+	display: inline-block;
+	vertical-align: middle;
+	margin-right: 8px;
+}
+
+#fr-backup .fr-waitlist {
+	margin-top: 20px;
+	max-width: 760px;
+}
+
+#fr-backup .fr-waitlist-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 0;
+	border-top: 1px solid var(--color-border, #ddd);
+}
+
+#fr-backup .fr-waitlist-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-right: auto;
+}
+
+#fr-backup .fr-waitlist-text .settings-hint {
+	margin: 0;
+}
+
+/* The import dialog */
+
+.fr-import-dialog {
+	width: min(640px, 92vw);
+}
+
+.fr-import-persons-title {
+	margin: 16px 0 4px 0;
+	font-weight: bold;
+}
+
+.fr-import-persons {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: 40vh;
+	overflow: auto;
+}
+
+.fr-import-person {
+	display: grid;
+	grid-template-columns: minmax(120px, auto) auto minmax(140px, 1fr) 110px;
+	align-items: center;
+	gap: 8px;
+}
+
+.fr-import-person label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fr-import-person input[type="text"] {
+	width: 100%;
+	margin: 0;
+}
+
+.fr-import-count,
+.fr-import-exists {
+	color: var(--color-text-maxcontrast, #6b6b6b);
+	font-size: .9em;
+}
+
+/* The lists of the waitlist */
+
+.fr-wl-dialog {
+	width: min(900px, 95vw);
+}
+
+.fr-wl-bulk {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 8px 0 12px 0;
+}
+
+.fr-wl-entry {
+	display: flex;
+	gap: 16px;
+	padding: 12px 0;
+	border-top: 1px solid var(--color-border, #ddd);
+}
+
+.fr-wl-photo {
+	flex: 0 0 280px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.fr-wl-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	margin: 6px 0 0 0;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--color-text-maxcontrast, #767676);
+}
+
+.fr-wl-key::before {
+	content: '';
+	display: inline-block;
+	box-sizing: border-box;
+	width: 16px;
+	height: 12px;
+	margin-right: 4px;
+	vertical-align: middle;
+	background: #555;
+}
+
+.fr-wl-key-backup::before {
+	border: 2px dashed #ffcc00;
+}
+
+.fr-wl-key-face::before {
+	border: 2px solid #ffffff;
+}
+
+.fr-wl-frame {
+	position: relative;
+	display: inline-block;
+	line-height: 0;
+}
+
+.fr-wl-frame img {
+	max-width: 280px;
+	max-height: 280px;
+	border-radius: var(--border-radius, 3px);
+}
+
+.fr-wl-nophoto {
+	width: 120px;
+	height: 120px;
+	background-size: 48px;
+	opacity: .5;
+}
+
+.fr-wl-box {
+	position: absolute;
+	box-sizing: border-box;
+	pointer-events: none;
+}
+
+.fr-wl-box-backup {
+	border: 2px dashed #ffcc00;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+}
+
+.fr-wl-box-face {
+	border: 2px solid #ffffff;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+}
+
+.fr-wl-box span {
+	position: absolute;
+	top: -2px;
+	left: -2px;
+	padding: 2px 5px;
+	line-height: 1.2;
+	font-size: 12px;
+	font-weight: bold;
+	color: #000;
+	background: #fff;
+}
+
+.fr-wl-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.fr-wl-info p {
+	margin: 0 0 6px 0;
+}
+
+.fr-wl-label {
+	color: var(--color-text-maxcontrast, #6b6b6b);
+}
+
+.fr-wl-file a,
+.fr-wl-file span {
+	word-break: break-all;
+	color: var(--color-text-maxcontrast, #6b6b6b);
+}
+
+.fr-wl-file a:hover {
+	text-decoration: underline;
+}
+
+.fr-wl-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.fr-wl-actions button.primary,
+.fr-wl-bulk button.primary {
+	background: var(--color-primary-element, #006aa3);
+	border-color: var(--color-primary-element, #006aa3);
+	color: var(--color-primary-text, #fff);
+}
+
+.fr-wl-more {
+	text-align: center;
+	margin-top: 8px;
+}
+
+.fr-wl-empty {
+	padding: 16px 0;
+	color: var(--color-text-maxcontrast, #6b6b6b);
+}
+
+@media (max-width: 640px) {
+	.fr-wl-entry {
+		flex-direction: column;
+	}
+
+	.fr-wl-photo {
+		flex-basis: auto;
+	}
+
+	.fr-import-person {
+		grid-template-columns: auto 1fr;
+	}
+}

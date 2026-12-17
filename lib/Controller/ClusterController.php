@@ -45,6 +45,8 @@ use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\Person;
 use OCA\FaceRecognition\Db\PersonMapper;
 
+use OCA\FaceRecognition\Db\ImportMapper;
+
 use OCA\FaceRecognition\Service\ClusterLinkService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\UrlService;
@@ -73,6 +75,9 @@ class ClusterController extends Controller {
 	/** @var UrlService */
 	private $urlService;
 
+	/** @var ImportMapper */
+	private $importMapper;
+
 	/** @var string */
 	private $userId;
 
@@ -85,6 +90,7 @@ class ClusterController extends Controller {
 	                            ClusterLinkService $clusterLinkService,
 	                            SettingsService    $settingsService,
 	                            UrlService         $urlService,
+	                            ImportMapper       $importMapper,
 	                            $UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -96,6 +102,7 @@ class ClusterController extends Controller {
 		$this->clusterLinkService = $clusterLinkService;
 		$this->settingsService    = $settingsService;
 		$this->urlService         = $urlService;
+		$this->importMapper       = $importMapper;
 		$this->userId             = $UserId;
 	}
 
@@ -196,9 +203,16 @@ class ClusterController extends Controller {
 		$minClusterSize = $this->settingsService->getMinimumFacesInCluster();
 
 		$clusters = $this->clusterMapper->findUnassigned($this->userId, $modelId);
+		// A backup put faces of these clusters to a person: the rest of them
+		// may be that person too, which only the user can say.
+		$hints = $this->importMapper->findHints($this->userId, array_map(function (Cluster $cluster): int {
+			return (int) $cluster->getId();
+		}, $clusters));
 		foreach ($clusters as $cluster) {
 			$clusterSize = $this->clusterMapper->countClusterFaces($cluster->getId());
-			if ($clusterSize < $minClusterSize)
+			$hint = $hints[(int) $cluster->getId()] ?? null;
+			// The question of a hint is asked whatever the size of the rest.
+			if ($clusterSize < $minClusterSize && is_null($hint))
 				continue;
 
 			$clusterFaces = $this->faceMapper->findFromCluster($this->userId, $cluster->getId(), $modelId, 40);
@@ -220,6 +234,7 @@ class ClusterController extends Controller {
 			$entry['count'] = $clusterSize;
 			$entry['id'] = $cluster->getId();
 			$entry['faces'] = $faces;
+			$entry['hint'] = $hint;
 			$resp['clusters'][] = $entry;
 		}
 
@@ -330,6 +345,10 @@ class ClusterController extends Controller {
 			return new DataResponse($resp, Http::STATUS_NOT_FOUND);
 		}
 		$this->clusterMapper->setVisibility($id, $visible);
+		if (!$visible) {
+			// Hidden is an answer to the hint too.
+			$this->importMapper->deleteHints($this->userId, $id);
+		}
 		return new DataResponse($resp);
 	}
 
@@ -392,6 +411,8 @@ class ClusterController extends Controller {
 			if (!is_null($personId) && !$cluster->getIsVisible()) {
 				$this->clusterMapper->setVisibility($cluster->getId(), true);
 			}
+			// Named is the answer to the hint of the cluster, whatever name.
+			$this->importMapper->deleteHints($this->userId, (int) $cluster->getId());
 			$cluster = $this->clusterMapper->find($this->userId, $id);
 		} else {
 			$cluster = $this->clusterMapper->detachFace($cluster->getId(), (int) $face_id, $personId);

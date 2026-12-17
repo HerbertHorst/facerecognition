@@ -38,6 +38,7 @@ use OCA\FaceRecognition\Db\FaceMapper;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\WaitlistService;
 
 /**
  * Task that, for each user, crawls for all images in database,
@@ -64,12 +65,18 @@ class StaleImagesRemovalTask extends FaceRecognitionBackgroundTask {
 	 * @param FileService $fileService File Service
 	 * @param SettingsService $settingsService Settings Service
 	 */
+	/** @var WaitlistService */
+	private $waitlistService;
+
 	public function __construct(ImageMapper     $imageMapper,
 	                            FaceMapper      $faceMapper,
 	                            FileService     $fileService,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            WaitlistService $waitlistService)
 	{
 		parent::__construct();
+
+		$this->waitlistService = $waitlistService;
 
 		$this->imageMapper     = $imageMapper;
 		$this->faceMapper      = $faceMapper;
@@ -168,7 +175,7 @@ class StaleImagesRemovalTask extends FaceRecognitionBackgroundTask {
 			// Delete image doesn't exist anymore in filesystem or it is under .nomedia
 			if (($file === null) || (!$this->fileService->isAllowedNode($file)) ||
 			    ($this->fileService->isUnderNoDetection($file))) {
-				$this->deleteImage($image, $userId);
+				$this->deleteImage($image, $userId, is_null($file) ? null : $file->getPath());
 				$imagesRemoved++;
 			}
 
@@ -189,8 +196,13 @@ class StaleImagesRemovalTask extends FaceRecognitionBackgroundTask {
 		return $imagesRemoved;
 	}
 
-	private function deleteImage(Image $image, string $userId): void {
+	private function deleteImage(Image $image, string $userId, ?string $path = null): void {
 		$this->logInfo(sprintf('Removing stale image %d for user %s', $image->id, $userId));
+		// What the user decided about its faces is kept on the waitlist: a
+		// photo that is only out of reach for a while (an external storage
+		// that is not mounted, a folder excluded for a time) gets it back.
+		$this->waitlistService->rememberImage($userId, (int) $image->id, null,
+			is_null($path) ? null : \OCA\FaceRecognition\Listener\PostWriteListener::relativePath($userId, $path));
 		// The clusters of these faces are not invalidated: removing the faces
 		// is all that a deletion does now, and the clustering task deletes the
 		// clusters that are left without any face.

@@ -72,6 +72,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 
 		$context->registerEventListener(NodeWrittenEvent::class, PostWriteListener::class);
+		$context->registerEventListener(PostWriteListener::NODE_RESTORED_EVENT, PostWriteListener::class);
 		$context->registerEventListener(NodeDeletedEvent::class, PostDeleteListener::class);
 	}
 

@@ -57,6 +57,12 @@ class TempImage extends Image {
 	/** @var bool */
 	private $skipped = false;
 
+	/** @var int[]|null width and height of the source image, as the faces are measured on it */
+	private $sourceSize = null;
+
+	/** @var array|null how the source image lies, see ImageMeta::layout() */
+	private $layout = null;
+
 	public function __construct(string $imagePath,
 	                            string $preferredMimeType,
 	                            int    $maxImageArea,
@@ -91,6 +97,19 @@ class TempImage extends Image {
 	 */
 	public function getRatio(): float {
 		return $this->ratio;
+	}
+
+	/**
+	 * What the faces of this image are measured on: the size of the source
+	 * image, already oriented, and how it lies. Null when it could not be
+	 * loaded.
+	 */
+	public function getMeta(?int $fileSize): ?ImageMeta {
+		if (is_null($this->sourceSize) || is_null($this->layout)) {
+			return null;
+		}
+		return new ImageMeta($this->sourceSize[0], $this->sourceSize[1], $fileSize,
+			$this->layout['orientation'], $this->layout['rotated']);
 	}
 
 	/** Return if image was skipped
@@ -136,6 +155,8 @@ class TempImage extends Image {
 
 		$widthOrig = $fileInfo['width'];
 		$heightOrig = $fileInfo['height'];
+		$this->sourceSize = [(int) $widthOrig, (int) $heightOrig];
+		$this->layout = ImageMeta::layout($fileInfo['orientation'], $fileInfo['autorotate'], $fileInfo['type'] === 'heif');
 		if ($this->isTooSmall($widthOrig, $heightOrig)) {
 			return;
 		}
@@ -160,10 +181,13 @@ class TempImage extends Image {
 		// The image is loaded into this instance, and the maximum area is
 		// already imposed on the decoding, so that a format that only Imagick
 		// can read does not have to be held whole in memory first.
-		$sourceSize = ImageUtil::loadInto($this, $this->imagePath, true, $this->maxImageArea);
+		$layout = null;
+		$sourceSize = ImageUtil::loadInto($this, $this->imagePath, true, $this->maxImageArea, $layout);
 		if ($sourceSize === null) {
 			throw new \RuntimeException("Local image is not valid, probably cannot be loaded");
 		}
+		$this->sourceSize = [(int) $sourceSize[0], (int) $sourceSize[1]];
+		$this->layout = $layout;
 
 		// Everything is measured against the source image, and not against
 		// what was loaded, since the decoding may have shrunk it already.

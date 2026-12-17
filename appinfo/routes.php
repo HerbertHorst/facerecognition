@@ -154,6 +154,61 @@ return ['routes' =>
 		'verb' => 'POST'
 	],
 	[
+		'name' => 'backup#status',
+		'url'  => '/backup',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'backup#setAutoBackup',
+		'url'  => '/backup/auto',
+		'verb' => 'PUT'
+	],
+	[
+		'name' => 'backup#export',
+		'url'  => '/backup/export',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#safety',
+		'url'  => '/backup/safety',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#preview',
+		'url'  => '/import/preview',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#import',
+		'url'  => '/import',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#waitlist',
+		'url'  => '/waitlist',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'backup#accept',
+		'url'  => '/waitlist/{id}/accept',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#acceptAll',
+		'url'  => '/waitlist/accept-all',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#discard',
+		'url'  => '/waitlist/discard',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#old',
+		'url'  => '/waitlist/old',
+		'verb' => 'POST'
+	],
+	[
 		'name' => 'settings#setUserValue',
 		'url' => '/setuservalue',
 		'verb' => 'POST'

@@ -31,6 +31,8 @@ use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
+use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\RegroupService;
 use OCA\FaceRecognition\Service\SettingsService;
@@ -67,14 +69,24 @@ class FaceManagementService {
 	/** @var RegroupService */
 	private $regroupService;
 
+	/** @var WaitlistMapper */
+	private $waitlistMapper;
+
+	/** @var ImportMapper */
+	private $importMapper;
+
 	public function __construct(IUserManager    $userManager,
 	                            FaceMapper      $faceMapper,
 	                            ImageMapper     $imageMapper,
 	                            ClusterMapper   $clusterMapper,
 	                            PersonMapper    $personMapper,
 	                            SettingsService $settingsService,
-	                            RegroupService  $regroupService)
+	                            RegroupService  $regroupService,
+	                            WaitlistMapper  $waitlistMapper,
+	                            ImportMapper    $importMapper)
 	{
+		$this->waitlistMapper  = $waitlistMapper;
+		$this->importMapper    = $importMapper;
 		$this->userManager     = $userManager;
 		$this->faceMapper      = $faceMapper;
 		$this->imageMapper     = $imageMapper;
@@ -140,6 +152,10 @@ class FaceManagementService {
 	 * @return void
 	 */
 	public function resetAllForUser(string $userId): void {
+		// Everything goes, the waitlist with it: that is what --all, switching
+		// the analysis off and deleting the account mean.
+		$this->waitlistMapper->deleteUser($userId);
+		$this->importMapper->deleteUser($userId);
 		$this->faceMapper->deleteUserFaces($userId);
 		$this->clusterMapper->deleteUserClusters($userId);
 		$this->personMapper->deleteUserPersons($userId);

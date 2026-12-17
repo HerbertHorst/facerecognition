@@ -340,13 +340,33 @@
             return promise;
         },
 
-        assignName: function (faces, callback) {
+        /**
+         * @param {object} [hint] { person, faces, rest }: a backup gave
+         *  `faces` faces of this group to `person`, and `rest` faces are left
+         */
+        assignName: function (faces, callback, hint) {
             const id = 'fr-assign-dialog';
             const built = buildDialog(
                 id,
                 t('facerecognition', 'Add name'),
                 t('facerecognition', 'Please assign a name to this person.')
             );
+
+            if (hint) {
+                // Only the user can say whether the rest is that person too.
+                built.content.appendChild(el('p', {
+                    class: 'fr-dialog-hint',
+                    text: n('facerecognition',
+                        'A backup gave %n face of this group to {person}.',
+                        'A backup gave %n faces of this group to {person}.',
+                        hint.faces, { person: hint.person })
+                        + ' '
+                        + n('facerecognition',
+                            'Is the one left {person} too?',
+                            'Are the %n left {person} too?',
+                            hint.rest, { person: hint.person }),
+                }));
+            }
 
             built.content.appendChild(el('br'));
             const thumbs = el('div', { style: { textAlign: 'center' } });
@@ -360,6 +380,9 @@
                 id: id + '-input',
                 placeholder: t('facerecognition', 'Please assign a name to this person.'),
             });
+            if (hint) {
+                input.value = hint.person;
+            }
             built.content.appendChild(input);
 
             attachAutocomplete(input);
@@ -375,6 +398,8 @@
 
             requestAnimationFrame(function () {
                 input.focus();
+                // The name of the hint is a proposal: typing replaces it.
+                if (hint) input.select();
             });
 
             const wrappedCallback = callback !== undefined ? once(function (result, value) {

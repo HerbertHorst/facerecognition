@@ -35,6 +35,7 @@ use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Listener\PostWriteListener;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\WaitlistService;
 
 use Test\TestCase;
 
@@ -57,6 +58,9 @@ class PostWriteListenerManualFacesTest extends TestCase {
 	/** @var ClusterMapper|\PHPUnit\Framework\MockObject\MockObject */
 	private $clusterMapper;
 
+	/** @var WaitlistService|\PHPUnit\Framework\MockObject\MockObject */
+	private $waitlistService;
+
 	/** @var PostWriteListener */
 	private $listener;
 
@@ -66,6 +70,7 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$this->imageMapper = $this->createMock(ImageMapper::class);
 		$this->faceMapper = $this->createMock(FaceMapper::class);
 		$this->clusterMapper = $this->createMock(ClusterMapper::class);
+		$this->waitlistService = $this->createMock(WaitlistService::class);
 
 		$userManager = $this->createMock(IUserManager::class);
 		$userManager->method('userExists')->willReturn(true);
@@ -82,7 +87,7 @@ class PostWriteListenerManualFacesTest extends TestCase {
 
 		$this->listener = new PostWriteListener($this->createMock(LoggerInterface::class), $userManager,
 			$this->createMock(IUserSession::class), $this->faceMapper, $this->imageMapper,
-			$this->clusterMapper, $settingsService, $fileService);
+			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService);
 	}
 
 	private function write(): void {
@@ -93,14 +98,61 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$node->method('getId')->willReturn(500);
 		$node->method('getName')->willReturn('photo.jpg');
 		$node->method('getMimeType')->willReturn('image/jpeg');
+		$node->method('getPath')->willReturn('/alice/files/Photos/photo.jpg');
 
 		$this->listener->handle(new NodeWrittenEvent($node));
 	}
 
-	private function faceInCluster(?int $clusterId): Face {
+	private function faceInCluster(?int $clusterId, int $id = 0): Face {
 		$face = new Face();
+		$face->setId($id);
 		$face->setCluster($clusterId);
 		return $face;
+	}
+
+	/**
+	 * What the user decided about the faces that go is kept on the waitlist
+	 * first, while the image still says what the old version was like, and
+	 * the analysis of the other models is marked as being of another file.
+	 * The faces set by hand stay on the photo, and are not kept twice.
+	 */
+	public function testTheDecisionsOnTheFacesThatGoAreKeptBeforeTheImageIsReset() {
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->faceMapper->method('findManualFacesOfImage')->willReturn([$this->faceInCluster(3, 11)]);
+		$this->faceMapper->method('findByImage')->willReturn([$this->faceInCluster(3, 11), $this->faceInCluster(7, 12), $this->faceInCluster(null, 13)]);
+		$this->faceMapper->method('removeAnalysisFacesFromImage')->willReturn([]);
+
+		$calls = [];
+		$this->waitlistService->expects($this->once())->method('rememberImage')
+			->with('alice', self::IMAGE_ID, [12, 13], 'Photos/photo.jpg')
+			->willReturnCallback(function () use (&$calls) {
+				$calls[] = 'remember';
+				return 2;
+			});
+		$this->imageMapper->expects($this->once())->method('markFileChanged')->with('alice', 500, 1)
+			->willReturnCallback(function () use (&$calls) {
+				$calls[] = 'others';
+			});
+		$this->imageMapper->method('resetImage')->willReturnCallback(function () use (&$calls) {
+			$calls[] = 'reset';
+		});
+
+		$this->write();
+
+		$this->assertSame(['remember', 'others', 'reset'], $calls);
+	}
+
+	/**
+	 * Keeping the decisions must never stop the new version from being
+	 * analyzed.
+	 */
+	public function testAFailureToKeepTheDecisionsDoesNotStopTheReset() {
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->faceMapper->method('findByImage')->willReturn([$this->faceInCluster(7, 12)]);
+		$this->waitlistService->method('rememberImage')->willThrowException(new \RuntimeException('database gone'));
+		$this->imageMapper->expects($this->once())->method('resetImage');
+
+		$this->write();
 	}
 
 	/**

@@ -26,11 +26,13 @@
  * button, by Escape or by a click next to it.
  */
 
+import { showInfo, showSuccess } from '@nextcloud/dialogs';
+
 export const KEEP_NAMED = 'named';
 export const KEEP_MANUAL = 'manual';
 export const KEEP_NONE = 'none';
 
-function el(tag, props, children) {
+export function el(tag, props, children) {
     const node = document.createElement(tag);
     for (const key in (props || {})) {
         if (key === 'class') {
@@ -50,10 +52,12 @@ function el(tag, props, children) {
 /**
  * Shows a modal dialog and resolves with the value of the button pressed,
  * or null. A button can read the dialog when pressed, through its value
- * being a function.
+ * being a function; a value of undefined keeps the dialog open.
+ *
+ * @param {object} [options] { class: another class of the dialog }
  */
-function ask(title, body, buttons) {
-    const dialog = el('dialog', { class: 'fr-dialog fr-settings-dialog' }, [
+export function ask(title, body, buttons, options) {
+    const dialog = el('dialog', { class: 'fr-dialog fr-settings-dialog' + (options && options.class ? ' ' + options.class : '') }, [
         el('h3', { class: 'fr-dialog-title', text: title }),
         el('div', { class: 'fr-dialog-content' }, body),
     ]);
@@ -74,7 +78,8 @@ function ask(title, body, buttons) {
         buttons.forEach((spec) => {
             const button = el('button', { type: 'button', class: spec.kind || 'secondary', text: spec.label });
             button.addEventListener('click', () => {
-                answer(typeof spec.value === 'function' ? spec.value(dialog) : spec.value);
+                const value = typeof spec.value === 'function' ? spec.value(dialog) : spec.value;
+                if (value !== undefined) answer(value);
             });
             actions.appendChild(button);
         });
@@ -91,11 +96,31 @@ function ask(title, body, buttons) {
     });
 }
 
-function paragraph(text, kind) {
+export function paragraph(text, kind) {
     return el('p', { class: kind || '', text: text });
 }
 
-function option(name, value, label, description, checked, danger) {
+/**
+ * The checkbox to write a backup before names are deleted.
+ *
+ * @param {boolean} checked Whether it is ticked at first: when the automatic
+ *  backup is on
+ */
+function backupChoice(checked) {
+    const input = el('input', { type: 'checkbox', class: 'checkbox', id: 'fr-backup-first' });
+    input.checked = checked;
+    return el('div', { class: 'fr-backup-choice' }, [
+        input,
+        el('label', { for: 'fr-backup-first', text: t('facerecognition', 'Write a backup into my files first') }),
+    ]);
+}
+
+function backupChosen(dialog) {
+    const input = dialog.querySelector('#fr-backup-first');
+    return !!input && input.checked && !input.disabled;
+}
+
+export function option(name, value, label, description, checked, danger) {
     const id = 'fr-option-' + value;
     const input = el('input', { type: 'radio', name: name, id: id, value: value });
     input.checked = checked;
@@ -113,8 +138,11 @@ function option(name, value, label, description, checked, danger) {
  *
  * @param {object} cost What the server says each scope costs, from GET /regroup
  * @param {object} options { scopes: the scopes to offer, forAllAccounts: whether
- *  the setting is changed for every account (the admin settings) }
- * @return {Promise<string|null>} The scope chosen
+ *  the setting is changed for every account (the admin settings), backup:
+ *  whether the checkbox to write a backup first is ticked at first }
+ * @return {Promise<object|null>} { scope, backup }: the scope chosen, and
+ *  whether a backup is wanted first, which only an option that deletes names
+ *  can want
  */
 export function chooseRegroup(cost, options) {
     const scopes = options.scopes;
@@ -155,10 +183,27 @@ export function chooseRegroup(cost, options) {
             false, true));
     }
 
+    const backup = backupChoice(!!options.backup);
+    body.push(backup);
+
     if (options.forAllAccounts) {
         body.push(paragraph(t('facerecognition', 'The other options only change your own account. In every other account all the names stay.'), 'fr-dialog-note'));
     }
     body.push(paragraph(t('facerecognition', 'Before an option that deletes names, Nextcloud asks for your password.'), 'fr-dialog-note'));
+
+    // Only an option that deletes names needs a backup.
+    const backupInput = backup.querySelector('input');
+    const followChoice = () => {
+        const checked = body.map((node) => node.querySelector && node.querySelector('input[name="fr-regroup"]:checked')).find(Boolean);
+        backupInput.disabled = !checked || checked.value === KEEP_NAMED;
+        backup.classList.toggle('fr-disabled', backupInput.disabled);
+    };
+    body.forEach((node) => {
+        if (node.querySelector) {
+            node.querySelectorAll('input[name="fr-regroup"]').forEach((radio) => radio.addEventListener('change', followChoice));
+        }
+    });
+    followChoice();
 
     return ask(
         options.forAllAccounts ? t('facerecognition', 'Group the faces again') : t('facerecognition', 'Group the persons again'),
@@ -170,7 +215,7 @@ export function chooseRegroup(cost, options) {
                 kind: 'primary',
                 value: (dialog) => {
                     const checked = dialog.querySelector('input[name="fr-regroup"]:checked');
-                    return checked ? checked.value : null;
+                    return checked ? { scope: checked.value, backup: backupChosen(dialog) } : null;
                 },
             },
         ]);
@@ -179,34 +224,75 @@ export function chooseRegroup(cost, options) {
 /**
  * The last question before every person of the account is deleted.
  *
- * @return {Promise<boolean|null>}
+ * @param {object} options { backup: whether the checkbox to write a backup
+ *  first is ticked at first; left out when it was asked before }
+ * @return {Promise<object|null>} { backup }
  */
-export function confirmDeleteAll(cost) {
+export function confirmDeleteAll(cost, options) {
     const none = cost.scopes[KEEP_NONE];
+    const withBackup = options && options.backup !== undefined;
     return ask(t('facerecognition', 'Really delete all persons?'), [
         paragraph(n('facerecognition',
             'All the names and assignments of %n person are deleted, {manual} of them set by hand.',
             'All the names and assignments of %n persons are deleted, {manual} of them set by hand.',
             none.persons, { manual: none.manualFaces })),
         paragraph(t('facerecognition', 'Without a backup this cannot be undone. Afterwards all faces are grouped again, and you have to name every person again.')),
+        withBackup ? backupChoice(!!options.backup) : null,
     ], [
         { label: t('facerecognition', 'Cancel'), value: null, kind: 'primary' },
-        { label: t('facerecognition', 'Delete for good'), value: true, kind: 'error' },
+        { label: t('facerecognition', 'Delete for good'), value: (dialog) => ({ backup: backupChosen(dialog) }), kind: 'error' },
     ]);
 }
 
 /**
  * The question before the analysis of the own account is switched off.
  *
- * @return {Promise<boolean|null>}
+ * @param {object} options { backup: whether the checkbox to write a backup
+ *  first is ticked at first }
+ * @return {Promise<object|null>} { backup }
  */
-export function confirmDisable() {
+export function confirmDisable(options) {
     return ask(t('facerecognition', 'Switch the analysis off?'), [
         paragraph(t('facerecognition', 'All the analysis data is deleted, names and faces marked by hand included. When you switch it on again, all your photos are analyzed again.')),
+        backupChoice(!!(options && options.backup)),
     ], [
         { label: t('facerecognition', 'Cancel'), value: null, kind: 'primary' },
-        { label: t('facerecognition', 'Switch the analysis off'), value: true, kind: 'error' },
+        { label: t('facerecognition', 'Switch the analysis off'), value: (dialog) => ({ backup: backupChosen(dialog) }), kind: 'error' },
     ]);
+}
+
+/**
+ * Writes the backup before names are deleted, if the last one does not hold
+ * what there is now, and says which. Rejects when it could not be written:
+ * then nothing may be deleted.
+ *
+ * @param {Function} post (url) => Promise of the answer
+ * @return {Promise<object>} what the server says
+ */
+export async function writeSafetyBackup(post) {
+    const result = await post(OC.generateUrl('apps/facerecognition/backup/safety'));
+    const file = result.path.split('/').pop();
+    if (result.written) {
+        showSuccess(t('facerecognition', 'Backup written: {file}', { file: file }));
+    } else {
+        showInfo(t('facerecognition', 'The backup is up to date: {file}', { file: file }));
+    }
+    return result;
+}
+
+/**
+ * Whether the automatic backup of the own account is on, which ticks the
+ * checkbox to write a backup first. False when that cannot be said.
+ *
+ * @param {Function} get (url) => Promise of the answer
+ * @return {Promise<boolean>}
+ */
+export async function autoBackupIsOn(get) {
+    try {
+        return (await get(OC.generateUrl('apps/facerecognition/backup'))).autoBackup === true;
+    } catch (e) {
+        return false;
+    }
 }
 
 /**

@@ -146,7 +146,7 @@ class TwoPassProcessingTest extends IntegrationTestCase {
 		$clusterMapper = $this->container->query(ClusterMapper::class);
 		$personMapper = $this->container->query(PersonMapper::class);
 		$settingsService = $this->container->query(SettingsService::class);
-		$faceMgmtService = new FaceManagementService($userManager, $faceMapper, $imageMapper, $clusterMapper, $personMapper, $settingsService, $this->container->query(\OCA\FaceRecognition\Service\RegroupService::class));
+		$faceMgmtService = new FaceManagementService($userManager, $faceMapper, $imageMapper, $clusterMapper, $personMapper, $settingsService, $this->container->query(\OCA\FaceRecognition\Service\RegroupService::class), $this->container->query(\OCA\FaceRecognition\Db\WaitlistMapper::class), $this->container->query(\OCA\FaceRecognition\Db\ImportMapper::class));
 		$faceMgmtService->resetRefined($this->user);
 
 		$this->assertEquals(1, count($imageMapper->findImagesToProcess($this->user, self::MODEL_ID)));

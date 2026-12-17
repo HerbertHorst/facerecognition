@@ -7,9 +7,11 @@ import {
     KEEP_NAMED,
     KEEP_NONE,
     askReanalyze,
+    autoBackupIsOn,
     chooseRegroup,
     confirmDeleteAll,
     confirmPassword,
+    writeSafetyBackup,
 } from './settingsDialogs.js';
 
 (function () {
@@ -327,6 +329,7 @@ import {
         // A change of the clustering asks what happens to the names of the
         // own account, if it has any. Every other account keeps them.
         let scope = KEEP_NAMED;
+        let backup = false;
         if (changes.some((setting) => setting.regroups)) {
             let cost;
             try {
@@ -336,9 +339,15 @@ import {
                 return;
             }
             if (cost.hasPersons) {
-                scope = await chooseRegroup(cost, { scopes: [KEEP_NAMED, KEEP_MANUAL, KEEP_NONE], forAllAccounts: true });
-                if (scope === null) return;
-                if (scope === KEEP_NONE && await confirmDeleteAll(cost) !== true) return;
+                const answer = await chooseRegroup(cost, {
+                    scopes: [KEEP_NAMED, KEEP_MANUAL, KEEP_NONE],
+                    forAllAccounts: true,
+                    backup: await autoBackupIsOn(getJson),
+                });
+                if (answer === null) return;
+                scope = answer.scope;
+                backup = answer.backup;
+                if (scope === KEEP_NONE && await confirmDeleteAll(cost) === null) return;
             }
         }
 
@@ -351,6 +360,15 @@ import {
         if (scope !== KEEP_NAMED && !(await confirmPassword())) {
             showInfo(t('facerecognition', 'Nothing was changed.'));
             return;
+        }
+
+        if (backup) {
+            try {
+                await writeSafetyBackup(postJson);
+            } catch (e) {
+                showError(t('facerecognition', 'The backup could not be written. Nothing was changed.'));
+                return;
+            }
         }
 
         for (const setting of changes) {

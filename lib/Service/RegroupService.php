@@ -24,6 +24,8 @@ use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
+use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
 /**
  * Puts the faces of a user in clusters again, keeping what the user decided.
@@ -73,11 +75,21 @@ class RegroupService {
 	/** @var SettingsService */
 	private $settingsService;
 
+	/** @var WaitlistMapper */
+	private $waitlistMapper;
+
+	/** @var ImportMapper */
+	private $importMapper;
+
 	public function __construct(FaceMapper         $faceMapper,
 	                            ClusterMapper      $clusterMapper,
 	                            PersonMapper       $personMapper,
 	                            ManualRegionMapper $regionMapper,
-	                            SettingsService    $settingsService) {
+	                            SettingsService    $settingsService,
+	                            WaitlistMapper     $waitlistMapper,
+	                            ImportMapper       $importMapper) {
+		$this->waitlistMapper  = $waitlistMapper;
+		$this->importMapper    = $importMapper;
 		$this->faceMapper      = $faceMapper;
 		$this->clusterMapper   = $clusterMapper;
 		$this->personMapper    = $personMapper;
@@ -111,6 +123,10 @@ class RegroupService {
 				$this->personMapper->deleteOrphaned($userId);
 				break;
 			case self::KEEP_NONE:
+				// Nothing of the user's decisions is left, and nothing that
+				// waits to come back either.
+				$this->waitlistMapper->deleteUser($userId);
+				$this->importMapper->deleteUser($userId);
 				$this->regionMapper->deleteUserRegions($userId);
 				$this->faceMapper->deleteMarkingsOfUser($userId);
 				$this->faceMapper->forgetDecisionsOfUser($userId);

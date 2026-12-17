@@ -34,8 +34,10 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 use OCA\FaceRecognition\Helper\CommandLock;
 
+use OCA\FaceRecognition\Service\BackupService;
 use OCA\FaceRecognition\Service\FaceManagementService;
 use OCA\FaceRecognition\Service\RegroupService;
+use OCA\FaceRecognition\Service\SettingsService;
 
 class ResetCommand extends Command {
 
@@ -54,6 +56,12 @@ class ResetCommand extends Command {
 	/** @var  QuestionHelper */
 	protected $questionHelper;
 
+	/** @var BackupService */
+	protected $backupService;
+
+	/** @var SettingsService */
+	protected $settingsService;
+
 	/**
 	 * @param FaceManagementService $faceManagementService
 	 * @param IUserManager $userManager
@@ -61,8 +69,13 @@ class ResetCommand extends Command {
 	 */
 	public function __construct(FaceManagementService $faceManagementService,
 	                            IUserManager          $userManager,
-	                            QuestionHelper        $questionHelper) {
+	                            QuestionHelper        $questionHelper,
+	                            BackupService         $backupService,
+	                            SettingsService       $settingsService) {
 		parent::__construct();
+
+		$this->backupService         = $backupService;
+		$this->settingsService       = $settingsService;
 
 		$this->faceManagementService = $faceManagementService;
 		$this->userManager           = $userManager;
@@ -124,6 +137,14 @@ class ResetCommand extends Command {
 				RegroupService::KEEP_NAMED
 			)
 			->addOption(
+				'backup',
+				null,
+				InputOption::VALUE_NONE,
+				'Before --all, --model or --clustering, write a backup of the decisions of each account into its files ' .
+				'(folder "' . BackupService::FOLDER . '"), unless the last backup holds them already.',
+				null
+			)
+			->addOption(
 				'refined',
 				null,
 				InputOption::VALUE_NONE,
@@ -166,6 +187,12 @@ class ResetCommand extends Command {
 			return 1;
 		}
 
+		$backup = (bool) $input->getOption('backup');
+		if ($backup && !($input->getOption('all') || $input->getOption('model') || $input->getOption('clustering'))) {
+			$output->writeln('--backup only goes with --all, --model or --clustering');
+			return 1;
+		}
+
 		// Get lock to avoid potential errors.
 		//
 		$lock = CommandLock::Lock('face:reset');
@@ -178,7 +205,7 @@ class ResetCommand extends Command {
 		//
 		$ret = 0;
 		if ($input->getOption('all')) {
-			if ($this->confirmate($this->describeLoss($user, 'all'))) {
+			if ($this->confirmate($this->describeLoss($user, 'all')) && $this->backupFirst($backup, $user)) {
 				$this->resetAll($user);
 				$output->writeln('Reset successfully done');
 			} else {
@@ -187,7 +214,7 @@ class ResetCommand extends Command {
 			}
 		}
 		else if ($input->getOption('model')) {
-			if ($this->confirmate($this->describeLoss($user, 'model'))) {
+			if ($this->confirmate($this->describeLoss($user, 'model')) && $this->backupFirst($backup, $user)) {
 				$this->resetModel($user);
 				$output->writeln('Reset model successfully done');
 			} else {
@@ -205,7 +232,7 @@ class ResetCommand extends Command {
 			}
 		}
 		else if ($input->getOption('clustering')) {
-			if ($this->confirmate($this->describeLoss($user, 'clustering', $keep), $keep === RegroupService::KEEP_NAMED)) {
+			if ($this->confirmate($this->describeLoss($user, 'clustering', $keep), $keep === RegroupService::KEEP_NAMED) && $this->backupFirst($backup, $user)) {
 				$this->faceManagementService->resetClusters($user, $keep);
 				$output->writeln($keep === RegroupService::KEEP_NAMED
 					? 'Done. The next run of face:background_job groups the faces again.'
@@ -234,6 +261,38 @@ class ResetCommand extends Command {
 		CommandLock::Unlock($lock);
 
 		return $ret;
+	}
+
+	/**
+	 * Writes the backup of each account the reset touches, when asked to.
+	 * A backup that fails stops the reset.
+	 */
+	private function backupFirst(bool $backup, ?\OCP\IUser $user): bool {
+		if (!$backup) {
+			return true;
+		}
+		$userIds = [];
+		if (!is_null($user)) {
+			$userIds[] = $user->getUID();
+		} else {
+			$this->userManager->callForSeenUsers(function (\OCP\IUser $seen) use (&$userIds) {
+				if ($this->settingsService->getUserEnabled($seen->getUID())) {
+					$userIds[] = $seen->getUID();
+				}
+			});
+		}
+		foreach ($userIds as $userId) {
+			try {
+				$result = $this->backupService->backupIfChanged($userId, BackupService::KIND_SAFETY);
+			} catch (\Exception $e) {
+				$this->output->writeln(sprintf('Cannot write the backup of %s: %s. Nothing was reset.', $userId, $e->getMessage()));
+				return false;
+			}
+			$this->output->writeln($result['written']
+				? sprintf('Backup of %s: %d decision(s) written to "%s".', $userId, $result['entries'], $result['path'])
+				: sprintf('Backup of %s is up to date: "%s".', $userId, $result['path']));
+		}
+		return true;
 	}
 
 	private function confirmate(?string $what = null, bool $reversible = false) {

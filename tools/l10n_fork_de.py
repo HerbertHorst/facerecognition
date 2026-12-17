@@ -136,6 +136,284 @@ STRINGS = {
     'Review ignored people': ('Ignorierte Personen überprüfen', 'Ignorierte Personen überprüfen'),
     'Keep ignored': ('Weiter ignorieren', 'Weiter ignorieren'),
     'Add name': ('Name hinzufügen', 'Name hinzufügen'),
+
+    # Backup: the dialogs that delete names
+    'Write a backup into my files first': (
+        'Vorher eine Sicherung in meine Dateien schreiben',
+        'Vorher eine Sicherung in meine Dateien schreiben'),
+    'Backup written: {file}': ('Sicherung geschrieben: {file}', 'Sicherung geschrieben: {file}'),
+    'The backup is up to date: {file}': ('Die Sicherung ist aktuell: {file}', 'Die Sicherung ist aktuell: {file}'),
+    'The backup could not be written. Nothing was changed.': (
+        'Die Sicherung konnte nicht geschrieben werden. Es wurde nichts geändert.',
+        'Die Sicherung konnte nicht geschrieben werden. Es wurde nichts geändert.'),
+    ('A backup gave %n face of this group to {person}.', 'A backup gave %n faces of this group to {person}.'): (
+        ('%n Gesicht aus dieser Gruppe wurde laut Sicherung {person} zugeordnet.', '%n Gesichter aus dieser Gruppe wurden laut Sicherung {person} zugeordnet.'),
+        ('%n Gesicht aus dieser Gruppe wurde laut Sicherung {person} zugeordnet.', '%n Gesichter aus dieser Gruppe wurden laut Sicherung {person} zugeordnet.')),
+    ('Is the one left {person} too?', 'Are the %n left {person} too?'): (
+        ('Ist das übrige auch {person}?', 'Sind die übrigen %n auch {person}?'),
+        ('Ist das übrige auch {person}?', 'Sind die übrigen %n auch {person}?')),
+
+    # Backup: the section of the personal settings
+    'Backup of the names': ('Sicherung der Namen', 'Sicherung der Namen'),
+    'The backup cannot be shown right now.': (
+        'Die Sicherung kann gerade nicht angezeigt werden.',
+        'Die Sicherung kann gerade nicht angezeigt werden.'),
+    'Switch the analysis on to import a backup.': (
+        'Schalte die Analyse ein, um eine Sicherung zu importieren.',
+        'Schalten Sie die Analyse ein, um eine Sicherung zu importieren.'),
+    'A backup is a file with all the names and assignments of your account, in the folder "{folder}" of your files. With it you get the names back, after a new installation too.': (
+        'Eine Sicherung ist eine Datei mit allen Namen und Zuordnungen deines Kontos, im Ordner „{folder}“ deiner Dateien. Mit ihr bekommst du die Namen zurück, auch nach einer Neuinstallation.',
+        'Eine Sicherung ist eine Datei mit allen Namen und Zuordnungen Ihres Kontos, im Ordner „{folder}“ Ihrer Dateien. Mit ihr bekommen Sie die Namen zurück, auch nach einer Neuinstallation.'),
+    'The setting could not be saved.': (
+        'Die Einstellung konnte nicht gespeichert werden.',
+        'Die Einstellung konnte nicht gespeichert werden.'),
+    'Back up every night, when something changed': (
+        'Jede Nacht sichern, wenn sich etwas geändert hat',
+        'Jede Nacht sichern, wenn sich etwas geändert hat'),
+    'The last seven automatic backups are kept, older ones are deleted.': (
+        'Die letzten sieben automatischen Sicherungen bleiben, ältere werden gelöscht.',
+        'Die letzten sieben automatischen Sicherungen bleiben, ältere werden gelöscht.'),
+    'Last backup:': ('Letzte Sicherung:', 'Letzte Sicherung:'),
+    'No backup yet.': ('Noch keine Sicherung.', 'Noch keine Sicherung.'),
+    'Place in the backup': ('Stelle laut Sicherung', 'Stelle laut Sicherung'),
+    'Face found now': ('Jetzt gefundenes Gesicht', 'Jetzt gefundenes Gesicht'),
+    'Faces found now': ('Jetzt gefundene Gesichter', 'Jetzt gefundene Gesichter'),
+    'The last backup, {file} of {date}, is no longer in your files.': (
+        'Die letzte Sicherung, {file} vom {date}, ist nicht mehr in deinen Dateien.',
+        'Die letzte Sicherung, {file} vom {date}, ist nicht mehr in Ihren Dateien.'),
+    'Export now': ('Jetzt exportieren', 'Jetzt exportieren'),
+    'Import …': ('Importieren …', 'Importieren …'),
+    ('An import waits for the background job: %n assignment is applied on its next run.',
+     'An import waits for the background job: %n assignments are applied on its next run.'): (
+        ('Ein Import wartet auf den Hintergrundjob: %n Zuordnung wird bei seinem nächsten Lauf angewendet.',
+         'Ein Import wartet auf den Hintergrundjob: %n Zuordnungen werden bei seinem nächsten Lauf angewendet.'),
+        ('Ein Import wartet auf den Hintergrundjob: %n Zuordnung wird bei seinem nächsten Lauf angewendet.',
+         'Ein Import wartet auf den Hintergrundjob: %n Zuordnungen werden bei seinem nächsten Lauf angewendet.')),
+    ('%n applied', '%n applied'): (('%n übernommen', '%n übernommen'), ('%n übernommen', '%n übernommen')),
+    ('%n were there already', '%n were there already'): (
+        ('%n war schon da', '%n waren schon da'), ('%n war schon da', '%n waren schon da')),
+    ('%n left out', '%n left out'): (('%n ausgelassen', '%n ausgelassen'), ('%n ausgelassen', '%n ausgelassen')),
+    'Import of {file} on {date}:': ('Import von {file} am {date}:', 'Import von {file} am {date}:'),
+    'What is still open': ('Was noch offen ist', 'Was noch offen ist'),
+    ('%n conflict', '%n conflicts'): (('%n Konflikt', '%n Konflikte'), ('%n Konflikt', '%n Konflikte')),
+    ('%n assignment to look at', '%n assignments to look at'): (
+        ('%n Zuordnung zu prüfen', '%n Zuordnungen zu prüfen'), ('%n Zuordnung zu prüfen', '%n Zuordnungen zu prüfen')),
+    ('%n face not found again', '%n faces not found again'): (
+        ('%n Gesicht nicht wiedergefunden', '%n Gesichter nicht wiedergefunden'),
+        ('%n Gesicht nicht wiedergefunden', '%n Gesichter nicht wiedergefunden')),
+    ('%n assignment that never fits', '%n assignments that never fit'): (
+        ('%n Zuordnung nicht verwendbar', '%n Zuordnungen nicht verwendbar'),
+        ('%n Zuordnung nicht verwendbar', '%n Zuordnungen nicht verwendbar')),
+    ('%n assignment waits for its photo', '%n assignments wait for their photos'): (
+        ('%n Zuordnung wartet auf ihr Foto', '%n Zuordnungen warten auf ihre Fotos'),
+        ('%n Zuordnung wartet auf ihr Foto', '%n Zuordnungen warten auf ihre Fotos')),
+    'The face has another assignment by now. What you decided after the backup stays, unless you take the backup.': (
+        'Das Gesicht hat inzwischen eine andere Zuordnung. Was du nach der Sicherung entschieden hast, bleibt, außer du übernimmst die Sicherung.',
+        'Das Gesicht hat inzwischen eine andere Zuordnung. Was Sie nach der Sicherung entschieden haben, bleibt, außer Sie übernehmen die Sicherung.'),
+    'The photo changed, or it is not certain which face is meant. Only you can tell.': (
+        'Das Foto hat sich geändert, oder es ist nicht sicher, welches Gesicht gemeint ist. Das kannst nur du sagen.',
+        'Das Foto hat sich geändert, oder es ist nicht sicher, welches Gesicht gemeint ist. Das können nur Sie sagen.'),
+    'The analysis finds no face at the place. You can take the frame of the backup as a marking.': (
+        'Die Analyse findet an der Stelle kein Gesicht. Du kannst den Rahmen der Sicherung als Markierung übernehmen.',
+        'Die Analyse findet an der Stelle kein Gesicht. Sie können den Rahmen der Sicherung als Markierung übernehmen.'),
+    'The photo has other dimensions now, it was cropped or scaled. These assignments are never used.': (
+        'Das Foto hat jetzt andere Maße, es wurde beschnitten oder skaliert. Diese Zuordnungen werden nie verwendet.',
+        'Das Foto hat jetzt andere Maße, es wurde beschnitten oder skaliert. Diese Zuordnungen werden nie verwendet.'),
+    'They are applied as soon as their photo is analyzed, or is back.': (
+        'Sie werden angewendet, sobald ihr Foto analysiert oder wieder da ist.',
+        'Sie werden angewendet, sobald ihr Foto analysiert oder wieder da ist.'),
+    'Show': ('Ansehen', 'Ansehen'),
+    ('%n assignment has waited for more than 30 days.', '%n assignments have waited for more than 30 days.'): (
+        ('%n Zuordnung wartet seit über 30 Tagen.', '%n Zuordnungen warten seit über 30 Tagen.'),
+        ('%n Zuordnung wartet seit über 30 Tagen.', '%n Zuordnungen warten seit über 30 Tagen.')),
+    ('%n assignment has waited for more than 30 days', '%n assignments have waited for more than 30 days'): (
+        ('%n Zuordnung wartet seit über 30 Tagen', '%n Zuordnungen warten seit über 30 Tagen'),
+        ('%n Zuordnung wartet seit über 30 Tagen', '%n Zuordnungen warten seit über 30 Tagen')),
+    'Their photos are not there, or are not analyzed. Keep them if the photos come back, and you are not asked again.': (
+        'Ihre Fotos sind nicht da oder nicht analysiert. Behalte sie, wenn die Fotos zurückkommen, dann wirst du nicht mehr gefragt.',
+        'Ihre Fotos sind nicht da oder nicht analysiert. Behalten Sie sie, wenn die Fotos zurückkommen, dann werden Sie nicht mehr gefragt.'),
+    'Keep': ('Behalten', 'Behalten'),
+    'Discard': ('Verwerfen', 'Verwerfen'),
+    ('Backup written: {file}, with %n assignment', 'Backup written: {file}, with %n assignments'): (
+        ('Sicherung geschrieben: {file}, mit %n Zuordnung', 'Sicherung geschrieben: {file}, mit %n Zuordnungen'),
+        ('Sicherung geschrieben: {file}, mit %n Zuordnung', 'Sicherung geschrieben: {file}, mit %n Zuordnungen')),
+    'The backup could not be written.': (
+        'Die Sicherung konnte nicht geschrieben werden.',
+        'Die Sicherung konnte nicht geschrieben werden.'),
+    'Discard what waits for long?': ('Lange Wartendes verwerfen?', 'Lange Wartendes verwerfen?'),
+    ('The assignment that has waited for more than 30 days is discarded. If its photo comes back, it has no name.',
+     'The %n assignments that have waited for more than 30 days are discarded. If their photos come back, they have no names.'): (
+        ('Die Zuordnung, die seit über 30 Tagen wartet, wird verworfen. Kommt ihr Foto zurück, hat es keinen Namen.',
+         'Die %n Zuordnungen, die seit über 30 Tagen warten, werden verworfen. Kommen ihre Fotos zurück, haben sie keine Namen.'),
+        ('Die Zuordnung, die seit über 30 Tagen wartet, wird verworfen. Kommt ihr Foto zurück, hat es keinen Namen.',
+         'Die %n Zuordnungen, die seit über 30 Tagen warten, werden verworfen. Kommen ihre Fotos zurück, haben sie keine Namen.')),
+    'A backup file still holds them.': (
+        'In einer Sicherungsdatei stehen sie weiterhin.',
+        'In einer Sicherungsdatei stehen sie weiterhin.'),
+    'That did not work.': ('Das hat nicht geklappt.', 'Das hat nicht geklappt.'),
+    'That did not work: {error}': ('Das hat nicht geklappt: {error}', 'Das hat nicht geklappt: {error}'),
+
+    # Backup: the import
+    'Choose a backup': ('Sicherung auswählen', 'Sicherung auswählen'),
+    'This file is not a backup of the names: {error}': (
+        'Diese Datei ist keine Sicherung der Namen: {error}',
+        'Diese Datei ist keine Sicherung der Namen: {error}'),
+    'The backup holds no assignments.': (
+        'Die Sicherung enthält keine Zuordnungen.',
+        'Die Sicherung enthält keine Zuordnungen.'),
+    'The backup could not be imported: {error}': (
+        'Die Sicherung konnte nicht importiert werden: {error}',
+        'Die Sicherung konnte nicht importiert werden: {error}'),
+    'The backup is imported. Its assignments are applied on the next run of the background job, the others as soon as their photos are analyzed.': (
+        'Die Sicherung ist importiert. Ihre Zuordnungen werden beim nächsten Lauf des Hintergrundjobs angewendet, die übrigen, sobald ihre Fotos analysiert sind.',
+        'Die Sicherung ist importiert. Ihre Zuordnungen werden beim nächsten Lauf des Hintergrundjobs angewendet, die übrigen, sobald ihre Fotos analysiert sind.'),
+    ('Backup of {date} with %n assignment.', 'Backup of {date} with %n assignments.'): (
+        ('Sicherung vom {date} mit %n Zuordnung.', 'Sicherung vom {date} mit %n Zuordnungen.'),
+        ('Sicherung vom {date} mit %n Zuordnung.', 'Sicherung vom {date} mit %n Zuordnungen.')),
+    'It comes from another server: the photos are looked for by their path.': (
+        'Sie stammt von einem anderen Server: Die Fotos werden über ihren Pfad gesucht.',
+        'Sie stammt von einem anderen Server: Die Fotos werden über ihren Pfad gesucht.'),
+    'It comes from the account {user}.': ('Sie stammt aus dem Konto {user}.', 'Sie stammt aus dem Konto {user}.'),
+    ('%n entry makes no sense and is left out.', '%n entries make no sense and are left out.'): (
+        ('%n Eintrag ergibt keinen Sinn und wird ausgelassen.', '%n Einträge ergeben keinen Sinn und werden ausgelassen.'),
+        ('%n Eintrag ergibt keinen Sinn und wird ausgelassen.', '%n Einträge ergeben keinen Sinn und werden ausgelassen.')),
+    ('%n can be applied now', '%n can be applied now'): (
+        ('%n sofort anwendbar', '%n sofort anwendbar'), ('%n sofort anwendbar', '%n sofort anwendbar')),
+    ('%n wait for their photo', '%n wait for their photos'): (
+        ('%n wartet auf ihr Foto', '%n warten auf ihre Fotos'), ('%n wartet auf ihr Foto', '%n warten auf ihre Fotos')),
+    ('%n to look at', '%n to look at'): (('%n zu prüfen', '%n zu prüfen'), ('%n zu prüfen', '%n zu prüfen')),
+    ('%n never fit', '%n never fit'): (('%n nie verwendbar', '%n nie verwendbar'), ('%n nie verwendbar', '%n nie verwendbar')),
+    ('All assignments (%n)', 'All assignments (%n)'): (
+        ('Alle Zuordnungen (%n)', 'Alle Zuordnungen (%n)'), ('Alle Zuordnungen (%n)', 'Alle Zuordnungen (%n)')),
+    ('Only those set by hand (%n)', 'Only those set by hand (%n)'): (
+        ('Nur von Hand gesetzte (%n)', 'Nur von Hand gesetzte (%n)'), ('Nur von Hand gesetzte (%n)', 'Nur von Hand gesetzte (%n)')),
+    'Faces you assigned, marked or took out of a person yourself.': (
+        'Gesichter, die du selbst zugeordnet, markiert oder aus einer Person herausgenommen hast.',
+        'Gesichter, die Sie selbst zugeordnet, markiert oder aus einer Person herausgenommen haben.'),
+    'Whether a face is at the place is only seen when it is applied: the numbers are an estimate.': (
+        'Ob an der Stelle ein Gesicht ist, zeigt sich erst beim Anwenden: Die Zahlen sind eine Schätzung.',
+        'Ob an der Stelle ein Gesicht ist, zeigt sich erst beim Anwenden: Die Zahlen sind eine Schätzung.'),
+    'Persons': ('Personen', 'Personen'),
+    'A person with the name of one of yours becomes that person. You can type another name, or leave a person out.': (
+        'Eine Person mit dem Namen einer deiner Personen wird zu dieser Person. Du kannst einen anderen Namen eintragen oder eine Person auslassen.',
+        'Eine Person mit dem Namen einer Ihrer Personen wird zu dieser Person. Sie können einen anderen Namen eintragen oder eine Person auslassen.'),
+    ('%n assignment', '%n assignments'): (('%n Zuordnung', '%n Zuordnungen'), ('%n Zuordnung', '%n Zuordnungen')),
+    'Name of {person}': ('Name für {person}', 'Name für {person}'),
+    'left out': ('ausgelassen', 'ausgelassen'),
+    'existing person': ('vorhandene Person', 'vorhandene Person'),
+    'new person': ('neue Person', 'neue Person'),
+    'What you decided after the backup stays: the backup only fills the gaps.': (
+        'Was du nach der Sicherung entschieden hast, bleibt: Die Sicherung füllt nur Lücken.',
+        'Was Sie nach der Sicherung entschieden haben, bleibt: Die Sicherung füllt nur Lücken.'),
+    'Import a backup': ('Sicherung importieren', 'Sicherung importieren'),
+    'Import': ('Importieren', 'Importieren'),
+
+    # Backup: the lists of what is open
+    'taken out of a person': ('aus einer Person herausgenommen', 'aus einer Person herausgenommen'),
+    '{person}, hidden': ('{person}, ausgeblendet', '{person}, ausgeblendet'),
+    'hidden': ('ausgeblendet', 'ausgeblendet'),
+    'ignored on its own': ('einzeln ignoriert', 'einzeln ignoriert'),
+    '{person}, set by hand': ('{person}, von Hand', '{person}, von Hand'),
+    'marked by hand, without a name': ('von Hand markiert, ohne Namen', 'von Hand markiert, ohne Namen'),
+    'no name': ('ohne Namen', 'ohne Namen'),
+    'The file changed since the backup.': (
+        'Die Datei hat sich seit der Sicherung geändert.',
+        'Die Datei hat sich seit der Sicherung geändert.'),
+    'It is not certain the photo was turned the same way.': (
+        'Es ist nicht sicher, dass das Foto gleich gedreht war.',
+        'Es ist nicht sicher, dass das Foto gleich gedreht war.'),
+    'Several faces are at the place.': ('An der Stelle sind mehrere Gesichter.', 'An der Stelle sind mehrere Gesichter.'),
+    'Nothing is known about what the photo was like.': (
+        'Über das Foto, wie es damals war, ist nichts bekannt.',
+        'Über das Foto, wie es damals war, ist nichts bekannt.'),
+    'The photo is not there': ('Das Foto ist nicht da', 'Das Foto ist nicht da'),
+    'Show more': ('Mehr anzeigen', 'Mehr anzeigen'),
+    'These have waited for more than 30 days: their photos are not there, or are not analyzed.': (
+        'Diese warten seit über 30 Tagen: Ihre Fotos sind nicht da oder nicht analysiert.',
+        'Diese warten seit über 30 Tagen: Ihre Fotos sind nicht da oder nicht analysiert.'),
+    'Close': ('Schließen', 'Schließen'),
+    'Nothing left here.': ('Hier ist nichts mehr offen.', 'Hier ist nichts mehr offen.'),
+    'Backup:': ('Sicherung:', 'Sicherung:'),
+    'Now:': ('Jetzt:', 'Jetzt:'),
+    'unknown file': ('unbekannte Datei', 'unbekannte Datei'),
+    'Take the backup': ('Sicherung übernehmen', 'Sicherung übernehmen'),
+    'Take it': ('Übernehmen', 'Übernehmen'),
+    'Face {number}': ('Gesicht {number}', 'Gesicht {number}'),
+    'Take the frame as a marking': ('Rahmen als Markierung übernehmen', 'Rahmen als Markierung übernehmen'),
+    'Keep it as it is': ('Jetzigen Stand behalten', 'Jetzigen Stand behalten'),
+    'The list could not be loaded.': ('Die Liste konnte nicht geladen werden.', 'Die Liste konnte nicht geladen werden.'),
+    'Take all with one face at the place': (
+        'Alle mit einem Gesicht an der Stelle übernehmen',
+        'Alle mit einem Gesicht an der Stelle übernehmen'),
+    'Take all with one face at the place?': (
+        'Alle mit einem Gesicht an der Stelle übernehmen?',
+        'Alle mit einem Gesicht an der Stelle übernehmen?'),
+    'Every assignment to look at for which exactly one face is at the place is taken, as if you took each one. The others stay in the list.': (
+        'Jede zu prüfende Zuordnung, bei der genau ein Gesicht an der Stelle ist, wird übernommen, als hättest du sie einzeln übernommen. Die übrigen bleiben in der Liste.',
+        'Jede zu prüfende Zuordnung, bei der genau ein Gesicht an der Stelle ist, wird übernommen, als hätten Sie sie einzeln übernommen. Die übrigen bleiben in der Liste.'),
+    'Take them': ('Übernehmen', 'Übernehmen'),
+    ('%n assignment taken.', '%n assignments taken.'): (
+        ('%n Zuordnung übernommen.', '%n Zuordnungen übernommen.'), ('%n Zuordnung übernommen.', '%n Zuordnungen übernommen.')),
+    'Keep all as they are': ('Bei allen den jetzigen Stand behalten', 'Bei allen den jetzigen Stand behalten'),
+    'Keep all as they are?': ('Bei allen den jetzigen Stand behalten?', 'Bei allen den jetzigen Stand behalten?'),
+    'Keep all': ('Alle behalten', 'Alle behalten'),
+    'Discard all': ('Alle verwerfen', 'Alle verwerfen'),
+    'Discard all?': ('Alle verwerfen?', 'Alle verwerfen?'),
+    ('The %n conflict is discarded: the face keeps what it has now.', 'The %n conflicts are discarded: every face keeps what it has now.'): (
+        ('Der %n Konflikt wird verworfen: Das Gesicht behält, was es jetzt hat.', 'Die %n Konflikte werden verworfen: Jedes Gesicht behält, was es jetzt hat.'),
+        ('Der %n Konflikt wird verworfen: Das Gesicht behält, was es jetzt hat.', 'Die %n Konflikte werden verworfen: Jedes Gesicht behält, was es jetzt hat.')),
+    ('The %n assignment of this list is discarded.', 'The %n assignments of this list are discarded.'): (
+        ('Die %n Zuordnung dieser Liste wird verworfen.', 'Die %n Zuordnungen dieser Liste werden verworfen.'),
+        ('Die %n Zuordnung dieser Liste wird verworfen.', 'Die %n Zuordnungen dieser Liste werden verworfen.')),
+
+    # Backup: what the server refuses
+    'The analysis is switched off': ('Die Analyse ist ausgeschaltet', 'Die Analyse ist ausgeschaltet'),
+    'The file is not there': ('Die Datei ist nicht da', 'Die Datei ist nicht da'),
+    'That is no file': ('Das ist keine Datei', 'Das ist keine Datei'),
+    'The file is too big for a backup': ('Die Datei ist zu groß für eine Sicherung', 'Die Datei ist zu groß für eine Sicherung'),
+    'This is no backup of Face Recognition': ('Das ist keine Sicherung von Face Recognition', 'Das ist keine Sicherung von Face Recognition'),
+    'This backup was written by a newer version of Face Recognition': (
+        'Diese Sicherung stammt von einer neueren Version von Face Recognition',
+        'Diese Sicherung stammt von einer neueren Version von Face Recognition'),
+    'This backup has no entries': ('Diese Sicherung hat keine Einträge', 'Diese Sicherung hat keine Einträge'),
+    'This entry cannot be applied': ('Dieser Eintrag kann nicht angewendet werden', 'Dieser Eintrag kann nicht angewendet werden'),
+    'The face is not on the photo': ('Das Gesicht ist nicht auf dem Foto', 'Das Gesicht ist nicht auf dem Foto'),
+    'A face taken out of a person is not drawn again': (
+        'Ein aus einer Person herausgenommenes Gesicht wird nicht neu eingezeichnet',
+        'Ein aus einer Person herausgenommenes Gesicht wird nicht neu eingezeichnet'),
+    'Nothing says where the face was': ('Es ist nicht bekannt, wo das Gesicht war', 'Es ist nicht bekannt, wo das Gesicht war'),
+
+    # Older texts of the fork in the personal settings
+    'There was an error trying to change the analysis state': (
+        'Der Zustand der Analyse konnte nicht geändert werden',
+        'Der Zustand der Analyse konnte nicht geändert werden'),
+    "You don't have more people to recognize.": ('Es gibt keine weiteren Personen zu erkennen.', 'Es gibt keine weiteren Personen zu erkennen.'),
+    'You dont have more people to recognize.': ('Es gibt keine weiteren Personen zu erkennen.', 'Es gibt keine weiteren Personen zu erkennen.'),
+    'You no longer have people ignored': ('Es gibt keine ignorierten Personen mehr', 'Es gibt keine ignorierten Personen mehr'),
+    'Review face groups': ('Gesichtsgruppen überprüfen', 'Gesichtsgruppen überprüfen'),
+    'Find similar clusters': ('Ähnliche Gruppen suchen', 'Ähnliche Gruppen suchen'),
+    'Looking for similar clusters…': ('Ähnliche Gruppen werden gesucht …', 'Ähnliche Gruppen werden gesucht …'),
+    'No other clusters look like this one.': ('Keine andere Gruppe sieht so aus.', 'Keine andere Gruppe sieht so aus.'),
+    'Unknown person': ('Unbekannte Person', 'Unbekannte Person'),
+    'This is the same person': ('Das ist dieselbe Person', 'Das ist dieselbe Person'),
+    'Same person': ('Dieselbe Person', 'Dieselbe Person'),
+    'This is a different person': ('Das ist eine andere Person', 'Das ist eine andere Person'),
+    'Different person': ('Andere Person', 'Andere Person'),
+    'Review people found': ('Gefundene Personen überprüfen', 'Gefundene Personen überprüfen'),
+    'There was an error looking for similar clusters': (
+        'Ähnliche Gruppen konnten nicht gesucht werden',
+        'Ähnliche Gruppen konnten nicht gesucht werden'),
+    'There was an error accepting the suggestion': (
+        'Der Vorschlag konnte nicht übernommen werden',
+        'Der Vorschlag konnte nicht übernommen werden'),
+    'There was an error rejecting the suggestion': (
+        'Der Vorschlag konnte nicht abgelehnt werden',
+        'Der Vorschlag konnte nicht abgelehnt werden'),
+    'Other clusters that may also be {name}': ('Andere Gruppen, die auch {name} sein könnten', 'Andere Gruppen, die auch {name} sein könnten'),
+    ('%n image pending for the fast pass', '%n images pending for the fast pass'): (
+        ('%n Bild wartet auf den schnellen Durchlauf', '%n Bilder warten auf den schnellen Durchlauf'),
+        ('%n Bild wartet auf den schnellen Durchlauf', '%n Bilder warten auf den schnellen Durchlauf')),
+    'Skip for now': ('Vorerst überspringen', 'Vorerst überspringen'),
 }
 
 

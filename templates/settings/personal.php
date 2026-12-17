@@ -10,3 +10,4 @@ style('facerecognition', 'facerecognition');
 style('facerecognition', 'fr-dialogs');
 ?>
 <div id="div-content"></div>
+<div id="fr-backup" class="section"></div>

@@ -86,6 +86,9 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 	/** @var int|null $maxImageAreaCached Maximum image area (cached, so it is not recalculated for each image) */
 	private $maxImageAreaCached;
 
+	/** @var int|null Size in bytes of the file of the image being analyzed */
+	private $fileSize = null;
+
 
 	/**
 	 * @param ImageMapper $imageMapper Image mapper
@@ -215,9 +218,13 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 					// person is never lost.
 					list($faces, $keep) = $this->reconcileWithOldFaces($image, $faces, $refined);
 
+					// It is the same file, so what its faces were found on is
+					// the same too.
+					$meta = $this->imageMapper->findMeta($reusedFrom->getId());
+
 					$endMillis = round(microtime(true) * 1000);
 					$duration = (int) max($endMillis - $startMillis, 0);
-					$this->imageMapper->imageProcessed($image, $faces, $duration, null, $reusedFrom->getIsRefined(), true, $keep);
+					$this->imageMapper->imageProcessed($image, $faces, $duration, null, $reusedFrom->getIsRefined(), true, $keep, $meta);
 
 					$this->logInfo('Faces found: ' . count($faces) . ' (reused from the analysis of the user ' . $reusedFrom->getUser() . ')');
 					continue;
@@ -237,7 +244,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 					$this->logInfo('Faces found: 0 (image will be skipped because it is too small)');
 					// Keep the faces that were already found, if any, and mark
 					// the image as done for this pass.
-					$this->imageMapper->imageProcessed($image, array(), 0, null, $refined, false);
+					$this->imageMapper->imageProcessed($image, array(), 0, null, $refined, false, [], $tempImage->getMeta($this->fileSize));
 					continue;
 				}
 
@@ -266,7 +273,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 				// Save new faces fo database
 				$endMillis = round(microtime(true) * 1000);
 				$duration = (int) max($endMillis - $startMillis, 0);
-				$this->imageMapper->imageProcessed($image, $faces, $duration, null, $refined, true, $keep);
+				$this->imageMapper->imageProcessed($image, $faces, $duration, null, $refined, true, $keep, $tempImage->getMeta($this->fileSize));
 			} catch (\OCP\Lock\LockedException $e) {
 				$this->logInfo('Faces found: 0. Image will be skipped because it is locked');
 			} catch (\Exception $e) {
@@ -319,6 +326,9 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 		$imagePath = $this->fileService->getLocalFile($file);
 		if ($imagePath === null)
 			return null;
+
+		// What the faces are found on includes the size of the file in bytes.
+		$this->fileSize = (int) $file->getSize();
 
 		$this->logInfo('Processing image ' . $imagePath);
 

@@ -36,6 +36,7 @@ use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\Person;
 use OCA\FaceRecognition\Db\PersonMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\ClusterLinkService;
 use OCA\FaceRecognition\Service\SettingsService;
@@ -78,6 +79,7 @@ class ClusterControllerTest extends TestCase {
 			$this->createMock(ClusterLinkService::class),
 			$this->createMock(SettingsService::class),
 			$this->createMock(UrlService::class),
+			$this->createMock(ImportMapper::class),
 			self::USER
 		);
 
@@ -94,7 +96,7 @@ class ClusterControllerTest extends TestCase {
 		return new ClusterController('facerecognition', $this->createMock(IRequest::class),
 			$this->faceMapper, $this->imageMapper, $clusterMapper, $this->personMapper,
 			$this->createMock(ClusterLinkService::class), $this->createMock(SettingsService::class),
-			$this->createMock(UrlService::class), self::USER);
+			$this->createMock(UrlService::class), $this->createMock(ImportMapper::class), self::USER);
 	}
 
 	private function makeCluster(int $id, ?int $personId): Cluster {

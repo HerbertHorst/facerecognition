@@ -10,6 +10,7 @@ use OCP\AppFramework\Services\IInitialState;
 use OCP\Settings\ISettings;
 
 use OCA\FaceRecognition\Db\ClusterMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\SettingsService;
 
@@ -27,18 +28,23 @@ class Personal implements ISettings {
 	/** @var SettingsService */
 	protected $settingsService;
 
+	/** @var ImportMapper */
+	protected $importMapper;
+
 	protected ?string $userId;
 
 	public function __construct(IEventDispatcher $eventDispatcher,
 	                            IInitialState    $initialState,
 	                            ClusterMapper    $clusterMapper,
 	                            SettingsService  $settingsService,
+	                            ImportMapper     $importMapper,
 	                            string           $userId)
 	{
 		$this->eventDispatcher = $eventDispatcher;
 		$this->initialState = $initialState;
 		$this->clusterMapper = $clusterMapper;
 		$this->settingsService = $settingsService;
+		$this->importMapper = $importMapper;
 		$this->userId = $userId;
 	}
 
@@ -68,9 +74,14 @@ class Personal implements ISettings {
 			$minClusterSize = $this->settingsService->getMinimumFacesInCluster();
 
 			$clusters = $this->clusterMapper->findUnassigned($this->userId, $modelId);
+			// A cluster with the hint of a backup counts whatever its size,
+			// as in the review of the unnamed clusters.
+			$hints = $this->importMapper->findHints($this->userId, array_map(function ($cluster): int {
+				return (int) $cluster->getId();
+			}, $clusters));
 			foreach ($clusters as $cluster) {
 				$clusterSize = $this->clusterMapper->countClusterFaces($cluster->getId());
-				if ($clusterSize >= $minClusterSize)
+				if ($clusterSize >= $minClusterSize || isset($hints[(int) $cluster->getId()]))
 					$unamedCount++;
 			}
 

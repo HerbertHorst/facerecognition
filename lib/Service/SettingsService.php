@@ -142,6 +142,21 @@ class SettingsService {
 	const STALE_IMAGES_LAST_CHECKED_KEY = 'stale_images_last_checked';
 	const DEFAULT_STALE_IMAGES_LAST_CHECKED = '0';
 
+	/** Whether the decisions of the user are backed up every night, when they changed */
+	const USER_AUTO_BACKUP_KEY = 'auto_backup';
+
+	/** What the last backup held, without its date, to tell whether anything changed since */
+	const USER_BACKUP_HASH_KEY = 'backup_hash';
+
+	/** Where the last backup was written, in the files of the user */
+	const USER_BACKUP_PATH_KEY = 'backup_path';
+
+	/** When the last backup was written */
+	const USER_BACKUP_TIME_KEY = 'backup_time';
+
+	/** When the waitlist of the user was last looked through whole */
+	const USER_WAITLIST_CHECKED_KEY = 'waitlist_checked';
+
 	/** Define if for some reason need remove old images */
 	const STALE_IMAGES_REMOVAL_NEEDED_KEY = 'stale_images_removal_needed';
 	const DEFAULT_STALE_IMAGES_REMOVAL_NEEDED = 'false';
@@ -364,6 +379,55 @@ class SettingsService {
 			throw new \InvalidArgumentException('Unknown scope: ' . $scope);
 		}
 		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, $scope ?? self::DEFAULT_USER_RECREATE_CLUSTERS);
+	}
+
+	public function getUserAutoBackup(?string $userId = null): bool {
+		return $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, 'false') === 'true';
+	}
+
+	public function setUserAutoBackup(bool $enabled, ?string $userId = null): void {
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, $enabled ? 'true' : 'false');
+	}
+
+	/**
+	 * What is known of the last backup of the user: what it held, where it
+	 * was written and when.
+	 *
+	 * @return array{hash: string, path: string, time: int}|null
+	 */
+	public function getLastBackup(string $userId): ?array {
+		$path = $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_PATH_KEY, '');
+		if ($path === '') {
+			return null;
+		}
+		return [
+			'hash' => $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_HASH_KEY, ''),
+			'path' => $path,
+			'time' => (int) $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_TIME_KEY, '0'),
+		];
+	}
+
+	public function setLastBackup(string $userId, string $hash, string $path, int $time): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_HASH_KEY, $hash);
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_PATH_KEY, $path);
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_TIME_KEY, (string) $time);
+	}
+
+	public function getWaitlistChecked(string $userId): int {
+		return (int) $this->config->getUserValue($userId, Application::APP_NAME, self::USER_WAITLIST_CHECKED_KEY, '0');
+	}
+
+	public function setWaitlistChecked(string $userId, int $time): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_WAITLIST_CHECKED_KEY, (string) $time);
+	}
+
+	/**
+	 * The users who asked for a backup every night.
+	 *
+	 * @return string[]
+	 */
+	public function getUsersWithAutoBackup(): array {
+		return $this->config->getUsersForUserValue(Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, 'true');
 	}
 
 	// Private function used only on tests
