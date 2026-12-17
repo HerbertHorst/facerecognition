@@ -757,6 +757,40 @@ class FaceMapper extends QBMapper {
 	}
 
 	/**
+	 * The faces of the user that show a named person who is not hidden, with
+	 * what their photo was like when they were found: what is written into
+	 * the photos as XMP. By file.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function findNamedFaceRows(string $userId, int $modelId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('f.x', 'f.y', 'f.width', 'f.height')
+			->selectAlias('p.name', 'person')
+			->selectAlias('i.file', 'file')
+			->selectAlias('i.meta_state', 'meta_state')
+			->selectAlias('i.meta_width', 'image_width')
+			->selectAlias('i.meta_height', 'image_height')
+			->selectAlias('i.meta_file_size', 'file_size')
+			->selectAlias('i.meta_orientation', 'orientation')
+			->selectAlias('i.meta_rotated', 'rotated')
+			->from($this->getTableName(), 'f')
+			->innerJoin('f', 'facerecog_images', 'i', $qb->expr()->eq('f.image', 'i.id'))
+			->innerJoin('f', 'facerecog_clusters', 'c', $qb->expr()->eq('f.cluster', 'c.id'))
+			->innerJoin('c', 'facerecog_persons', 'p', $qb->expr()->eq('c.person', 'p.id'))
+			->where($qb->expr()->eq('i.user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('i.model', $qb->createNamedParameter($modelId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('c.is_visible', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->orderBy('i.file', 'ASC')
+			->addOrderBy('f.x', 'ASC')
+			->addOrderBy('f.id', 'ASC');
+		$result = $qb->executeQuery();
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return $rows;
+	}
+
+	/**
 	 * The faces of the user, in one model, that carry a decision of the user:
 	 * taken out of a person, set by hand, in a hidden cluster, or in a cluster
 	 * with a person. With what is needed to find them again: the box, the

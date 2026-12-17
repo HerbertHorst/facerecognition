@@ -32,6 +32,7 @@ use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\RegroupService;
@@ -75,6 +76,9 @@ class FaceManagementService {
 	/** @var ImportMapper */
 	private $importMapper;
 
+	/** @var XmpMapper */
+	private $xmpMapper;
+
 	public function __construct(IUserManager    $userManager,
 	                            FaceMapper      $faceMapper,
 	                            ImageMapper     $imageMapper,
@@ -83,10 +87,12 @@ class FaceManagementService {
 	                            SettingsService $settingsService,
 	                            RegroupService  $regroupService,
 	                            WaitlistMapper  $waitlistMapper,
-	                            ImportMapper    $importMapper)
+	                            ImportMapper    $importMapper,
+	                            XmpMapper       $xmpMapper)
 	{
 		$this->waitlistMapper  = $waitlistMapper;
 		$this->importMapper    = $importMapper;
+		$this->xmpMapper       = $xmpMapper;
 		$this->userManager     = $userManager;
 		$this->faceMapper      = $faceMapper;
 		$this->imageMapper     = $imageMapper;
@@ -156,6 +162,9 @@ class FaceManagementService {
 		// the analysis off and deleting the account mean.
 		$this->waitlistMapper->deleteUser($userId);
 		$this->importMapper->deleteUser($userId);
+		// What was written into the photos stays there: it is the user's
+		// now, and the app no longer knows it wrote it.
+		$this->xmpMapper->deleteUser($userId);
 		$this->faceMapper->deleteUserFaces($userId);
 		$this->clusterMapper->deleteUserClusters($userId);
 		$this->personMapper->deleteUserPersons($userId);

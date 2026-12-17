@@ -96,6 +96,11 @@ export function ask(title, body, buttons, options) {
     });
 }
 
+/** Whether the names are written into the photos of the own account */
+function xmpOn(cost) {
+    return cost.xmp === 'sidecar' || cost.xmp === 'embedded';
+}
+
 export function paragraph(text, kind) {
     return el('p', { class: kind || '', text: text });
 }
@@ -120,8 +125,8 @@ function backupChosen(dialog) {
     return !!input && input.checked && !input.disabled;
 }
 
-export function option(name, value, label, description, checked, danger) {
-    const id = 'fr-option-' + value;
+export function option(name, value, label, description, checked, danger, idPrefix) {
+    const id = (idPrefix || 'fr-option-') + value;
     const input = el('input', { type: 'radio', name: name, id: id, value: value });
     input.checked = checked;
     return el('div', { class: 'fr-option' + (danger ? ' fr-option-danger' : '') }, [
@@ -186,6 +191,10 @@ export function chooseRegroup(cost, options) {
     const backup = backupChoice(!!options.backup);
     body.push(backup);
 
+    if (xmpOn(cost)) {
+        body.push(paragraph(t('facerecognition', 'Names that are deleted are also taken out of your photos, where this app wrote them.'), 'fr-dialog-note'));
+    }
+
     if (options.forAllAccounts) {
         body.push(paragraph(t('facerecognition', 'The other options only change your own account. In every other account all the names stay.'), 'fr-dialog-note'));
     }
@@ -237,6 +246,7 @@ export function confirmDeleteAll(cost, options) {
             'All the names and assignments of %n persons are deleted, {manual} of them set by hand.',
             none.persons, { manual: none.manualFaces })),
         paragraph(t('facerecognition', 'Without a backup this cannot be undone. Afterwards all faces are grouped again, and you have to name every person again.')),
+        xmpOn(cost) ? paragraph(t('facerecognition', 'The names are also taken out of your photos, where this app wrote them. What other programs wrote stays.')) : null,
         withBackup ? backupChoice(!!options.backup) : null,
     ], [
         { label: t('facerecognition', 'Cancel'), value: null, kind: 'primary' },
@@ -254,6 +264,7 @@ export function confirmDeleteAll(cost, options) {
 export function confirmDisable(options) {
     return ask(t('facerecognition', 'Switch the analysis off?'), [
         paragraph(t('facerecognition', 'All the analysis data is deleted, names and faces marked by hand included. When you switch it on again, all your photos are analyzed again.')),
+        options && options.xmp ? paragraph(t('facerecognition', 'The names written into your photos stay there.')) : null,
         backupChoice(!!(options && options.backup)),
     ], [
         { label: t('facerecognition', 'Cancel'), value: null, kind: 'primary' },

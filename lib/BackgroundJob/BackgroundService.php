@@ -43,6 +43,7 @@ use OCA\FaceRecognition\BackgroundJob\Tasks\ManualFaceDescriptorTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\ManualRegionTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\StaleImagesRemovalTask;
 use OCA\FaceRecognition\BackgroundJob\Tasks\WaitlistTask;
+use OCA\FaceRecognition\BackgroundJob\Tasks\XmpTask;
 
 use Psr\Log\LoggerInterface;
 
@@ -257,6 +258,8 @@ class BackgroundService {
 				$task_classes[] = ImageMetaBackfillTask::class;
 				$task_classes[] = WaitlistTask::class;
 				$task_classes[] = CreateClustersTask::class;
+				// What the user sees, written into the photos.
+				$task_classes[] = XmpTask::class;
 				break;
 			case 'default-mode':
 			default:
@@ -270,6 +273,8 @@ class BackgroundService {
 				$task_classes[] = ImageMetaBackfillTask::class;
 				$task_classes[] = WaitlistTask::class;
 				$task_classes[] = CreateClustersTask::class;
+				// What the user sees, written into the photos.
+				$task_classes[] = XmpTask::class;
 				$task_classes[] = AddMissingImagesTask::class;
 				$task_classes[] = EnumerateImagesMissingFacesTask::class;
 				$task_classes[] = ImageProcessingTask::class;

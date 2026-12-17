@@ -166,6 +166,18 @@ class SettingsService {
 	/** The switch whose decisions were carried over into the current model for the user */
 	const USER_MODEL_TRANSFER_KEY = 'model_transfer';
 
+	/**
+	 * Whether and where the names are written into the photos of the user as
+	 * XMP: off, sidecar or embedded; remove takes out what was written and
+	 * turns it off then.
+	 */
+	const USER_XMP_KEY = 'xmp';
+	const XMP_OFF = 'off';
+	const XMP_SIDECAR = 'sidecar';
+	const XMP_EMBEDDED = 'embedded';
+	const XMP_REMOVE = 'remove';
+	const XMP_MODES = [self::XMP_OFF, self::XMP_SIDECAR, self::XMP_EMBEDDED, self::XMP_REMOVE];
+
 	/** Define if for some reason need remove old images */
 	const STALE_IMAGES_REMOVAL_NEEDED_KEY = 'stale_images_removal_needed';
 	const DEFAULT_STALE_IMAGES_REMOVAL_NEEDED = 'false';
@@ -493,6 +505,32 @@ class SettingsService {
 
 	public function setUserModelTransfer(string $userId, string $switch): void {
 		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_MODEL_TRANSFER_KEY, $switch);
+	}
+
+	public function getUserXmp(string $userId): string {
+		$mode = $this->config->getUserValue($userId, Application::APP_NAME, self::USER_XMP_KEY, self::XMP_OFF);
+		return in_array($mode, self::XMP_MODES, true) ? $mode : self::XMP_OFF;
+	}
+
+	public function setUserXmp(string $userId, string $mode): void {
+		if (!in_array($mode, self::XMP_MODES, true)) {
+			throw new \InvalidArgumentException('Unknown XMP mode: ' . $mode);
+		}
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_XMP_KEY, $mode);
+	}
+
+	/**
+	 * The users who have the names written into their photos, or what was
+	 * written taken out again.
+	 *
+	 * @return string[]
+	 */
+	public function getXmpUsers(): array {
+		$users = [];
+		foreach ([self::XMP_SIDECAR, self::XMP_EMBEDDED, self::XMP_REMOVE] as $mode) {
+			$users = array_merge($users, $this->config->getUsersForUserValue(Application::APP_NAME, self::USER_XMP_KEY, $mode));
+		}
+		return $users;
 	}
 
 	public function getAnalysisImageArea(): int {

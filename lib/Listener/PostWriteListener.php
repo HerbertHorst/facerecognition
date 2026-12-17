@@ -31,6 +31,7 @@ namespace OCA\FaceRecognition\Listener;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 
+use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\Events\Node\NodeWrittenEvent;
 
@@ -40,9 +41,11 @@ use OCP\IUserSession;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\WaitlistService;
+use OCA\FaceRecognition\Service\XmpService;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 
 use Psr\Log\LoggerInterface;
@@ -76,6 +79,9 @@ class PostWriteListener implements IEventListener {
 	/** @var FileService */
 	private $fileService;
 
+	/** @var XmpMapper */
+	private $xmpMapper;
+
 	/** @var WaitlistService */
 	private $waitlistService;
 
@@ -87,7 +93,8 @@ class PostWriteListener implements IEventListener {
 	                            ClusterMapper         $clusterMapper,
 	                            SettingsService       $settingsService,
 	                            FileService           $fileService,
-	                            WaitlistService       $waitlistService)
+	                            WaitlistService       $waitlistService,
+	                            XmpMapper             $xmpMapper)
 	{
 		$this->logger                = $logger;
 		$this->userManager           = $userManager;
@@ -98,6 +105,7 @@ class PostWriteListener implements IEventListener {
 		$this->settingsService       = $settingsService;
 		$this->fileService           = $fileService;
 		$this->waitlistService       = $waitlistService;
+		$this->xmpMapper             = $xmpMapper;
 	}
 
 
@@ -115,9 +123,22 @@ class PostWriteListener implements IEventListener {
 		}
 
 		$node = $restored ? $event->getTarget() : $event->getNode();
+		if (!$restored && $node instanceof File && XmpService::isOwnWrite((int) $node->getId())) {
+			// The app wrote the names into it: the same picture, with a new
+			// size in bytes. It is not analyzed again.
+			$this->imageMapper->setFileSizeOfFile($node->getOwner()->getUID(), (int) $node->getId(), (int) $node->getSize());
+			return;
+		}
 		if (!$this->fileService->isAllowedNode($node)) {
 			// Nextcloud sends the Hooks when create thumbnails for example.
 			return;
+		}
+
+		if ($node instanceof File && strpos((string) $node->getMimeType(), 'image/') === 0) {
+			// Written by someone else, or an older version is back: the
+			// sizes the photo had before the app wrote its names into it are
+			// not known to be the same picture any more.
+			$this->xmpMapper->forgetSizes((int) $node->getId());
 		}
 
 		if ($node instanceof Folder) {

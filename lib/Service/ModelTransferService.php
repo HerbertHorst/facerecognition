@@ -1,6 +1,6 @@
 <?php
 /**
- * @copyright Copyright (c) 2026, Matias De lellis <mati86dl@gmail.com>
+ * @copyright Copyright (c) 2026, HerbertHorst
  *
  * @license GNU AGPL version 3 or any later version
  *

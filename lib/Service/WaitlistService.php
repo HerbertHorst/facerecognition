@@ -33,6 +33,7 @@ use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ImportMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Helper\Decision;
 use OCA\FaceRecognition\Helper\FaceRect;
 use OCA\FaceRecognition\Helper\ImageMeta;
@@ -108,6 +109,9 @@ class WaitlistService {
 	/** @var SettingsService */
 	private $settingsService;
 
+	/** @var XmpMapper */
+	private $xmpMapper;
+
 	public function __construct(IDBConnection   $db,
 	                            IRootFolder     $rootFolder,
 	                            ITimeFactory    $timeFactory,
@@ -118,7 +122,8 @@ class WaitlistService {
 	                            ClusterMapper   $clusterMapper,
 	                            PersonMapper    $personMapper,
 	                            FileService     $fileService,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            XmpMapper       $xmpMapper)
 	{
 		$this->db              = $db;
 		$this->rootFolder      = $rootFolder;
@@ -131,6 +136,20 @@ class WaitlistService {
 		$this->personMapper    = $personMapper;
 		$this->fileService     = $fileService;
 		$this->settingsService = $settingsService;
+		$this->xmpMapper       = $xmpMapper;
+	}
+
+	/**
+	 * Whether the photo is the file it was when the entry was taken: the
+	 * same bytes, or bytes that differ only by the names the app wrote into
+	 * it since.
+	 */
+	private function sameFile(string $userId, int $fileId, ImageMeta $entryMeta, ImageMeta $currentMeta): bool {
+		if ($entryMeta->sameBytes($currentMeta)) {
+			return true;
+		}
+		$row = $this->xmpMapper->find($userId, $fileId);
+		return !is_null($row) && $entryMeta->sameFile($currentMeta, $row['sizes']);
 	}
 
 	// --- Filling it -------------------------------------------------------
@@ -261,7 +280,8 @@ class WaitlistService {
 			return $this->leave($entry, WaitlistMapper::STATE_UNUSABLE, ['candidates' => null] + $changes);
 		}
 		if (is_null($currentMeta) || is_null($entryMeta) ||
-		    !$entryMeta->sameBytes($currentMeta) || ($entryMeta->sameLayout($currentMeta) !== true)) {
+		    !$this->sameFile($userId, (int) $file->getId(), $entryMeta, $currentMeta) ||
+		    ($entryMeta->sameLayout($currentMeta) !== true)) {
 			// Only the user can tell. A face that has the decision already
 			// needs nobody, though: the clustering may have put it there.
 			if (count($candidates) === 1 && $this->hasDecisionOf($entry, $candidates[0])) {
@@ -510,7 +530,7 @@ class WaitlistService {
 			if (is_null($entryMeta) || $state !== ImageMeta::STATE_KNOWN) {
 				$described['reasons'][] = 'unknown';
 			} else {
-				if (!$entryMeta->sameBytes($currentMeta)) {
+				if (!$this->sameFile($userId, (int) $file->getId(), $entryMeta, $currentMeta)) {
 					$described['reasons'][] = 'changed';
 				}
 				if ($entryMeta->sameLayout($currentMeta) !== true) {

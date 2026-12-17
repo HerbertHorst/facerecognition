@@ -77,6 +77,9 @@ class RegroupController extends Controller {
 			'scopes' => $scopes,
 			'hasPersons' => $scopes[RegroupService::KEEP_NAMED]['persons'] > 0,
 			'pending' => $this->settingsService->getRegroupScope($this->userId),
+			// Names that go are taken out of the photos too, where they were
+			// written.
+			'xmp' => $this->settingsService->getUserXmp($this->userId),
 		]);
 	}
 

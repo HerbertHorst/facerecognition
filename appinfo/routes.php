@@ -219,6 +219,16 @@ return ['routes' =>
 		'verb' => 'POST'
 	],
 	[
+		'name' => 'xmp#status',
+		'url'  => '/xmp',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'xmp#setMode',
+		'url'  => '/xmp',
+		'verb' => 'PUT'
+	],
+	[
 		'name' => 'settings#setUserValue',
 		'url' => '/setuservalue',
 		'verb' => 'POST'

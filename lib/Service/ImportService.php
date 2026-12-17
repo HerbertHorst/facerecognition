@@ -30,6 +30,7 @@ use OCP\IDBConnection;
 use OCA\FaceRecognition\Db\ImportMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
 use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Helper\Decision;
 use OCA\FaceRecognition\Helper\ImageMeta;
 
@@ -73,6 +74,9 @@ class ImportService {
 	/** @var SettingsService */
 	private $settingsService;
 
+	/** @var XmpMapper */
+	private $xmpMapper;
+
 	public function __construct(IDBConnection   $db,
 	                            IRootFolder     $rootFolder,
 	                            IConfig         $config,
@@ -80,7 +84,8 @@ class ImportService {
 	                            WaitlistMapper  $waitlistMapper,
 	                            ImportMapper    $importMapper,
 	                            PersonMapper    $personMapper,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            XmpMapper       $xmpMapper)
 	{
 		$this->db              = $db;
 		$this->rootFolder      = $rootFolder;
@@ -90,6 +95,7 @@ class ImportService {
 		$this->importMapper    = $importMapper;
 		$this->personMapper    = $personMapper;
 		$this->settingsService = $settingsService;
+		$this->xmpMapper       = $xmpMapper;
 	}
 
 	/**
@@ -297,8 +303,12 @@ class ImportService {
 			self::SCOPE_ALL => ['ready' => 0, 'waiting' => 0, 'review' => 0, 'unusable' => 0],
 		];
 		$images = $this->imagesOf($userId, $backup);
+		// The photos the app wrote the names into since are the same.
+		$sizes = $this->xmpMapper->findSizesByUser($userId);
 		foreach ($backup['entries'] as $index => $entry) {
-			$fitOf = self::fitOf($entry, $images[$index] ?? null, $this->settingsService->getRefinementEnabled());
+			$image = $images[$index] ?? null;
+			$fitOf = self::fitOf($entry, $image, $this->settingsService->getRefinementEnabled(),
+				is_null($image) ? [] : ($sizes[(int) $image['file']] ?? []));
 			$fit[self::SCOPE_ALL][$fitOf]++;
 			if (in_array($entry['decision'], Decision::BY_HAND, true)) {
 				$fit[self::SCOPE_MANUAL][$fitOf]++;
@@ -326,7 +336,7 @@ class ImportService {
 	 * How an entry would fare against the image of its file: ready, waiting,
 	 * review or unusable.
 	 */
-	public static function fitOf(array $entry, ?array $image, bool $refinementEnabled): string {
+	public static function fitOf(array $entry, ?array $image, bool $refinementEnabled, array $earlierSizes = []): string {
 		if (is_null($image) || !is_null($image['error']) ||
 		    !self::truthy($refinementEnabled ? $image['is_refined'] : $image['is_processed']) ||
 		    (int) $image['meta_state'] === ImageMeta::STATE_PENDING) {
@@ -342,7 +352,7 @@ class ImportService {
 		if (!$backup->sameSize($current)) {
 			return 'unusable';
 		}
-		if (!$backup->sameBytes($current) || $backup->sameLayout($current) !== true) {
+		if (!$backup->sameFile($current, $earlierSizes) || $backup->sameLayout($current) !== true) {
 			return 'review';
 		}
 		return 'ready';

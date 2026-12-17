@@ -12,6 +12,7 @@ import {
     writeSafetyBackup,
 } from './settingsDialogs.js';
 import { CHANGED, NAMES_CHANGED, mountBackupSection } from './backupSection.js';
+import { mountXmpSection, xmpIsOn } from './xmpSection.js';
 
 (function (OC, window) {
 'use strict';
@@ -574,7 +575,7 @@ View.prototype = {
                 }
                 // Stays on until the user confirmed, with their password.
                 enableEl.checked = true;
-                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson) });
+                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson), xmp: await xmpIsOn() });
                 if (answer === null) return;
                 if (!(await confirmPassword())) {
                     showInfo(t('facerecognition', 'Nothing was changed.'));
@@ -859,6 +860,10 @@ const view = new View(persons);
 const backupContainer = document.getElementById('fr-backup');
 if (backupContainer) {
     mountBackupSection(backupContainer);
+}
+const xmpContainer = document.getElementById('fr-xmp');
+if (xmpContainer) {
+    mountXmpSection(xmpContainer);
 }
 // What the backup section applied shows in the persons.
 document.addEventListener(NAMES_CHANGED, function () {

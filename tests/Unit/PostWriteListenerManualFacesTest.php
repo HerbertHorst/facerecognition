@@ -32,10 +32,12 @@ use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\Face;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ImageMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
 use OCA\FaceRecognition\Listener\PostWriteListener;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
 use OCA\FaceRecognition\Service\WaitlistService;
+use OCA\FaceRecognition\Service\XmpService;
 
 use Test\TestCase;
 
@@ -61,6 +63,9 @@ class PostWriteListenerManualFacesTest extends TestCase {
 	/** @var WaitlistService|\PHPUnit\Framework\MockObject\MockObject */
 	private $waitlistService;
 
+	/** @var XmpMapper|\PHPUnit\Framework\MockObject\MockObject */
+	private $xmpMapper;
+
 	/** @var PostWriteListener */
 	private $listener;
 
@@ -71,6 +76,7 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$this->faceMapper = $this->createMock(FaceMapper::class);
 		$this->clusterMapper = $this->createMock(ClusterMapper::class);
 		$this->waitlistService = $this->createMock(WaitlistService::class);
+		$this->xmpMapper = $this->createMock(XmpMapper::class);
 
 		$userManager = $this->createMock(IUserManager::class);
 		$userManager->method('userExists')->willReturn(true);
@@ -87,7 +93,19 @@ class PostWriteListenerManualFacesTest extends TestCase {
 
 		$this->listener = new PostWriteListener($this->createMock(LoggerInterface::class), $userManager,
 			$this->createMock(IUserSession::class), $this->faceMapper, $this->imageMapper,
-			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService);
+			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService, $this->xmpMapper);
+	}
+
+	protected function tearDown(): void {
+		$this->writing([]);
+		parent::tearDown();
+	}
+
+	/** What XmpService writes right now, as it says to the listener */
+	private function writing(array $fileIds): void {
+		$property = new \ReflectionProperty(XmpService::class, 'writing');
+		$property->setAccessible(true);
+		$property->setValue(null, $fileIds);
 	}
 
 	private function write(): void {
@@ -96,6 +114,7 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$node = $this->createMock(File::class);
 		$node->method('getOwner')->willReturn($owner);
 		$node->method('getId')->willReturn(500);
+		$node->method('getSize')->willReturn(123456);
 		$node->method('getName')->willReturn('photo.jpg');
 		$node->method('getMimeType')->willReturn('image/jpeg');
 		$node->method('getPath')->willReturn('/alice/files/Photos/photo.jpg');
@@ -155,6 +174,36 @@ class PostWriteListenerManualFacesTest extends TestCase {
 		$this->imageMapper->expects($this->once())->method('markFileChanged')->with('alice', 500, 1);
 		$this->imageMapper->expects($this->once())->method('insert');
 		$this->waitlistService->expects($this->never())->method('rememberImage');
+
+		$this->write();
+	}
+
+	/**
+	 * The app wrote the names into the photo: the same picture, with a new
+	 * size in bytes. Nothing is analyzed again, and the sizes it had stay
+	 * known as the same picture.
+	 */
+	public function testTheOwnWriteOfTheNamesOnlyTellsTheNewSize() {
+		$this->writing([500 => true]);
+		$this->imageMapper->expects($this->once())->method('setFileSizeOfFile')->with('alice', 500, 123456);
+		$this->imageMapper->expects($this->never())->method('resetImage');
+		$this->imageMapper->expects($this->never())->method('markFileChanged');
+		$this->waitlistService->expects($this->never())->method('rememberImage');
+		$this->xmpMapper->expects($this->never())->method('forgetSizes');
+
+		$this->write();
+	}
+
+	/**
+	 * Anyone else writing the photo makes it another file: what sizes it
+	 * had before the app wrote into it say nothing any more.
+	 */
+	public function testAWriteOfSomeoneElseForgetsTheEarlierSizes() {
+		$this->writing([501 => true]);
+		$this->imageMapper->method('imageExists')->willReturn(self::IMAGE_ID);
+		$this->imageMapper->expects($this->never())->method('setFileSizeOfFile');
+		$this->xmpMapper->expects($this->once())->method('forgetSizes')->with(500);
+		$this->imageMapper->expects($this->once())->method('resetImage');
 
 		$this->write();
 	}

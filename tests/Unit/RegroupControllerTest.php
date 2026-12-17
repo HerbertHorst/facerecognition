@@ -92,11 +92,14 @@ class RegroupControllerTest extends TestCase {
 				'personsLost' => $scope === 'named' ? 0 : 3, 'manualFaces' => 0];
 		});
 		$this->settingsService->method('getRegroupScope')->willReturn(null);
+		$this->settingsService->method('getUserXmp')->with(self::USER)->willReturn('sidecar');
 
 		$data = $this->regroupController()->describe()->getData();
 		$this->assertSame(['named', 'manual', 'none'], array_keys($data['scopes']));
 		$this->assertTrue($data['hasPersons']);
 		$this->assertNull($data['pending']);
+		// The dialog says that the names go out of the photos too.
+		$this->assertSame('sidecar', $data['xmp']);
 	}
 
 	/**

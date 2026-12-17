@@ -96,6 +96,17 @@ class ImageMeta {
 	}
 
 	/**
+	 * Whether this is the file as it is now: the same bytes, or one of the
+	 * sizes the file had before the app wrote only the names into it.
+	 *
+	 * @param int[] $earlierSizes see XmpService
+	 */
+	public function sameFile(ImageMeta $current, array $earlierSizes): bool {
+		return $this->sameBytes($current) ||
+			(!is_null($this->fileSize) && in_array($this->fileSize, $earlierSizes, true));
+	}
+
+	/**
 	 * Whether a file of this type lies the way its container says, and not by
 	 * its EXIF orientation.
 	 */

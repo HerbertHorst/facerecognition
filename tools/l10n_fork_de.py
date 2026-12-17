@@ -446,6 +446,125 @@ STRINGS = {
     '{analyzed} of {total} photos are analyzed with the new model. The names come along photo by photo.': (
         '{analyzed} von {total} Fotos sind mit dem neuen Modell analysiert. Die Namen kommen Foto für Foto mit.',
         '{analyzed} von {total} Fotos sind mit dem neuen Modell analysiert. Die Namen kommen Foto für Foto mit.'),
+    # Stage 4: the names in the photos
+    'Names in the photos': ('Namen in den Fotos', 'Namen in den Fotos'),
+    'This setting cannot be shown right now.': ('Diese Einstellung kann gerade nicht angezeigt werden.', 'Diese Einstellung kann gerade nicht angezeigt werden.'),
+    'Writes the names of your persons into your photos as XMP, the standard that photo programs such as digiKam, Lightroom, darktable or Immich read. So the names stay with the photos, also without this app. Only named persons that are not hidden are written, and only into the photos in your own files.': (
+        'Schreibt die Namen deiner Personen als XMP in deine Fotos. Das ist der Standard, den Fotoprogramme wie digiKam, Lightroom, darktable oder Immich lesen. So bleiben die Namen bei den Fotos, auch ohne diese App. Geschrieben werden nur benannte Personen, die nicht ausgeblendet sind, und nur in die Fotos in deinen eigenen Dateien.',
+        'Schreibt die Namen Ihrer Personen als XMP in Ihre Fotos. Das ist der Standard, den Fotoprogramme wie digiKam, Lightroom, darktable oder Immich lesen. So bleiben die Namen bei den Fotos, auch ohne diese App. Geschrieben werden nur benannte Personen, die nicht ausgeblendet sind, und nur in die Fotos in Ihren eigenen Dateien.'),
+    'Switch the analysis on to write the names into your photos.': (
+        'Schalte die Analyse ein, um die Namen in deine Fotos zu schreiben.',
+        'Schalten Sie die Analyse ein, um die Namen in Ihre Fotos zu schreiben.'),
+    'Off': ('Aus', 'Aus'),
+    'Nothing is written into your photos.': ('In deine Fotos wird nichts geschrieben.', 'In Ihre Fotos wird nichts geschrieben.'),
+    'Into a sidecar file': ('In eine Begleitdatei', 'In eine Begleitdatei'),
+    'Next to every photo a small file with the same name and .xmp at the end, for example photo.jpg.xmp. The photos stay as they are.': (
+        'Neben jedem Foto eine kleine Datei mit demselben Namen und .xmp am Ende, zum Beispiel foto.jpg.xmp. Die Fotos bleiben, wie sie sind.',
+        'Neben jedem Foto eine kleine Datei mit demselben Namen und .xmp am Ende, zum Beispiel foto.jpg.xmp. Die Fotos bleiben, wie sie sind.'),
+    'Into the photo file': ('In die Fotodatei', 'In die Fotodatei'),
+    'Into the JPEG files themselves, so that the names go wherever the photo goes. Other formats get a sidecar file. The photos are saved again.': (
+        'In die JPEG-Dateien selbst, damit die Namen überall mitgehen, wohin das Foto geht. Andere Formate bekommen eine Begleitdatei. Die Fotos werden dafür neu gespeichert.',
+        'In die JPEG-Dateien selbst, damit die Namen überall mitgehen, wohin das Foto geht. Andere Formate bekommen eine Begleitdatei. Die Fotos werden dafür neu gespeichert.'),
+    'Write the names into the photo files?': ('Namen in die Fotodateien schreiben?', 'Namen in die Fotodateien schreiben?'),
+    'Your JPEG photos are saved again with the names in them. The picture stays the same, byte for byte: only the XMP in the file changes. Other formats get a sidecar file.': (
+        'Deine JPEG-Fotos werden mit den Namen darin neu gespeichert. Das Bild selbst bleibt Byte für Byte gleich, nur die XMP-Daten in der Datei ändern sich. Andere Formate bekommen eine Begleitdatei.',
+        'Ihre JPEG-Fotos werden mit den Namen darin neu gespeichert. Das Bild selbst bleibt Byte für Byte gleich, nur die XMP-Daten in der Datei ändern sich. Andere Formate bekommen eine Begleitdatei.'),
+    'The sync clients on your computers and phones download every changed photo again.': (
+        'Die Sync-Clients auf deinen Computern und Handys laden jedes geänderte Foto neu herunter.',
+        'Die Sync-Clients auf Ihren Computern und Handys laden jedes geänderte Foto neu herunter.'),
+    'Nextcloud keeps the previous version of every changed photo, until old versions are cleaned up. That takes space.': (
+        'Nextcloud behält von jedem geänderten Foto die vorherige Version, bis alte Versionen aufgeräumt werden. Das braucht Speicherplatz.',
+        'Nextcloud behält von jedem geänderten Foto die vorherige Version, bis alte Versionen aufgeräumt werden. Das braucht Speicherplatz.'),
+    'Whenever a name changes, the photo is saved again.': (
+        'Jedes Mal, wenn sich ein Name ändert, wird das Foto neu gespeichert.',
+        'Jedes Mal, wenn sich ein Name ändert, wird das Foto neu gespeichert.'),
+    'Write into the photos': ('In die Fotos schreiben', 'In die Fotos schreiben'),
+    'Move the names into sidecar files?': ('Namen in Begleitdateien verschieben?', 'Namen in Begleitdateien verschieben?'),
+    'The names are taken out of the photo files and written into a sidecar file next to each photo. Every photo is saved once more, with what other programs wrote in it kept.': (
+        'Die Namen werden aus den Fotodateien entfernt und in eine Begleitdatei neben jedem Foto geschrieben. Jedes Foto wird dafür noch einmal gespeichert, was andere Programme hineingeschrieben haben, bleibt erhalten.',
+        'Die Namen werden aus den Fotodateien entfernt und in eine Begleitdatei neben jedem Foto geschrieben. Jedes Foto wird dafür noch einmal gespeichert, was andere Programme hineingeschrieben haben, bleibt erhalten.'),
+    'Move into sidecar files': ('In Begleitdateien verschieben', 'In Begleitdateien verschieben'),
+    'Stop writing the names?': ('Namen nicht mehr schreiben?', 'Namen nicht mehr schreiben?'),
+    'Leave the names in the photos': ('Namen in den Fotos lassen', 'Namen in den Fotos lassen'),
+    'Nothing is changed in your photos. Names you change from now on are not written any more.': (
+        'An deinen Fotos wird nichts geändert. Namen, die du ab jetzt änderst, werden nicht mehr geschrieben.',
+        'An Ihren Fotos wird nichts geändert. Namen, die Sie ab jetzt ändern, werden nicht mehr geschrieben.'),
+    'Take the names out of the photos': ('Namen aus den Fotos entfernen', 'Namen aus den Fotos entfernen'),
+    'Only what this app wrote is taken out, what other programs wrote stays. Every photo is saved again.': (
+        'Entfernt wird nur, was diese App geschrieben hat, was andere Programme geschrieben haben, bleibt. Jedes Foto wird neu gespeichert.',
+        'Entfernt wird nur, was diese App geschrieben hat, was andere Programme geschrieben haben, bleibt. Jedes Foto wird neu gespeichert.'),
+    'Only what this app wrote is taken out, what other programs wrote stays. Sidecar files this app made are deleted.': (
+        'Entfernt wird nur, was diese App geschrieben hat, was andere Programme geschrieben haben, bleibt. Begleitdateien, die diese App angelegt hat, werden gelöscht.',
+        'Entfernt wird nur, was diese App geschrieben hat, was andere Programme geschrieben haben, bleibt. Begleitdateien, die diese App angelegt hat, werden gelöscht.'),
+    'Take the names out of the photos?': ('Namen aus den Fotos entfernen?', 'Namen aus den Fotos entfernen?'),
+    'Take them out': ('Entfernen', 'Entfernen'),
+    'Saved. The background job writes the names on its next runs.': (
+        'Gespeichert. Der Hintergrundjob schreibt die Namen bei seinen nächsten Läufen.',
+        'Gespeichert. Der Hintergrundjob schreibt die Namen bei seinen nächsten Läufen.'),
+    'Saved. The background job takes the names out on its next runs.': (
+        'Gespeichert. Der Hintergrundjob entfernt die Namen bei seinen nächsten Läufen.',
+        'Gespeichert. Der Hintergrundjob entfernt die Namen bei seinen nächsten Läufen.'),
+    'Saved.': ('Gespeichert.', 'Gespeichert.'),
+    'Names that are deleted are also taken out of your photos, where this app wrote them.': (
+        'Gelöschte Namen werden auch aus deinen Fotos entfernt, wo diese App sie hineingeschrieben hat.',
+        'Gelöschte Namen werden auch aus Ihren Fotos entfernt, wo diese App sie hineingeschrieben hat.'),
+    'The names are also taken out of your photos, where this app wrote them. What other programs wrote stays.': (
+        'Die Namen werden auch aus deinen Fotos entfernt, wo diese App sie hineingeschrieben hat. Was andere Programme geschrieben haben, bleibt.',
+        'Die Namen werden auch aus Ihren Fotos entfernt, wo diese App sie hineingeschrieben hat. Was andere Programme geschrieben haben, bleibt.'),
+    'The names written into your photos stay there.': (
+        'Die Namen, die in deine Fotos geschrieben wurden, bleiben dort.',
+        'Die Namen, die in Ihre Fotos geschrieben wurden, bleiben dort.'),
+    ('%n photo is not in your own files: shared with you, or on an external storage.', '%n photos are not in your own files: shared with you, or on an external storage.'): (
+        ('%n Foto liegt nicht in deinen eigenen Dateien: mit dir geteilt oder auf einem externen Speicher.', '%n Fotos liegen nicht in deinen eigenen Dateien: mit dir geteilt oder auf einem externen Speicher.'),
+        ('%n Foto liegt nicht in Ihren eigenen Dateien: mit Ihnen geteilt oder auf einem externen Speicher.', '%n Fotos liegen nicht in Ihren eigenen Dateien: mit Ihnen geteilt oder auf einem externen Speicher.')),
+    ('%n photo has other dimensions than when it was analyzed.', '%n photos have other dimensions than when they were analyzed.'): (
+        ('%n Foto hat andere Maße als bei der Analyse.', '%n Fotos haben andere Maße als bei der Analyse.'),
+        ('%n Foto hat andere Maße als bei der Analyse.', '%n Fotos haben andere Maße als bei der Analyse.')),
+    ('%n photo or its sidecar file holds XMP that cannot be read.', '%n photos or their sidecar files hold XMP that cannot be read.'): (
+        ('Bei %n Foto lassen sich die XMP-Daten im Foto oder in der Begleitdatei nicht lesen.', 'Bei %n Fotos lassen sich die XMP-Daten im Foto oder in der Begleitdatei nicht lesen.'),
+        ('Bei %n Foto lassen sich die XMP-Daten im Foto oder in der Begleitdatei nicht lesen.', 'Bei %n Fotos lassen sich die XMP-Daten im Foto oder in der Begleitdatei nicht lesen.')),
+    ('%n photo has face regions of another program, measured on another size of the picture.', '%n photos have face regions of another program, measured on another size of the picture.'): (
+        ('%n Foto hat Gesichtsbereiche eines anderen Programms, gemessen an einer anderen Bildgröße.', '%n Fotos haben Gesichtsbereiche eines anderen Programms, gemessen an einer anderen Bildgröße.'),
+        ('%n Foto hat Gesichtsbereiche eines anderen Programms, gemessen an einer anderen Bildgröße.', '%n Fotos haben Gesichtsbereiche eines anderen Programms, gemessen an einer anderen Bildgröße.')),
+    ('%n photo would hold more XMP than a JPEG file can.', '%n photos would hold more XMP than a JPEG file can.'): (
+        ('%n Foto würde mehr XMP-Daten enthalten, als in eine JPEG-Datei passen.', '%n Fotos würden mehr XMP-Daten enthalten, als in eine JPEG-Datei passen.'),
+        ('%n Foto würde mehr XMP-Daten enthalten, als in eine JPEG-Datei passen.', '%n Fotos würden mehr XMP-Daten enthalten, als in eine JPEG-Datei passen.')),
+    ('%n photo is gone.', '%n photos are gone.'): (
+        ('%n Foto ist nicht mehr da.', '%n Fotos sind nicht mehr da.'),
+        ('%n Foto ist nicht mehr da.', '%n Fotos sind nicht mehr da.')),
+    ('%n photo could not be written right now and is tried again.', '%n photos could not be written right now and are tried again.'): (
+        ('%n Foto konnte gerade nicht geschrieben werden und wird erneut versucht.', '%n Fotos konnten gerade nicht geschrieben werden und werden erneut versucht.'),
+        ('%n Foto konnte gerade nicht geschrieben werden und wird erneut versucht.', '%n Fotos konnten gerade nicht geschrieben werden und werden erneut versucht.')),
+    ('The names are in %n photo now.', 'The names are in %n photos now.'): (
+        ('Die Namen stehen jetzt in %n Foto.', 'Die Namen stehen jetzt in %n Fotos.'),
+        ('Die Namen stehen jetzt in %n Foto.', 'Die Namen stehen jetzt in %n Fotos.')),
+    ('The names this app wrote are taken out of %n photo. What other programs wrote stays.', 'The names this app wrote are taken out of %n photos. What other programs wrote stays.'): (
+        ('Die Namen, die diese App geschrieben hat, werden aus %n Foto entfernt. Was andere Programme geschrieben haben, bleibt.', 'Die Namen, die diese App geschrieben hat, werden aus %n Fotos entfernt. Was andere Programme geschrieben haben, bleibt.'),
+        ('Die Namen, die diese App geschrieben hat, werden aus %n Foto entfernt. Was andere Programme geschrieben haben, bleibt.', 'Die Namen, die diese App geschrieben hat, werden aus %n Fotos entfernt. Was andere Programme geschrieben haben, bleibt.')),
+    ('The names are taken out of %n photo on the next runs of the background job.', 'The names are taken out of %n photos on the next runs of the background job.'): (
+        ('Die Namen werden bei den nächsten Läufen des Hintergrundjobs aus %n Foto entfernt.', 'Die Namen werden bei den nächsten Läufen des Hintergrundjobs aus %n Fotos entfernt.'),
+        ('Die Namen werden bei den nächsten Läufen des Hintergrundjobs aus %n Foto entfernt.', 'Die Namen werden bei den nächsten Läufen des Hintergrundjobs aus %n Fotos entfernt.')),
+    ('The names are in %n photo.', 'The names are in %n photos.'): (
+        ('Die Namen stehen in %n Foto.', 'Die Namen stehen in %n Fotos.'),
+        ('Die Namen stehen in %n Foto.', 'Die Namen stehen in %n Fotos.')),
+    ('%n photo is written on the next runs of the background job.', '%n photos are written on the next runs of the background job.'): (
+        ('%n Foto wird bei den nächsten Läufen des Hintergrundjobs geschrieben.', '%n Fotos werden bei den nächsten Läufen des Hintergrundjobs geschrieben.'),
+        ('%n Foto wird bei den nächsten Läufen des Hintergrundjobs geschrieben.', '%n Fotos werden bei den nächsten Läufen des Hintergrundjobs geschrieben.')),
+    ('%n photo waits for its analysis, or for you to look at it under the backup.', '%n photos wait for their analysis, or for you to look at them under the backup.'): (
+        ('%n Foto wartet auf seine Analyse oder darauf, dass du es unter „Sicherung der Namen“ ansiehst.', '%n Fotos warten auf ihre Analyse oder darauf, dass du sie unter „Sicherung der Namen“ ansiehst.'),
+        ('%n Foto wartet auf seine Analyse oder darauf, dass Sie es unter „Sicherung der Namen“ ansehen.', '%n Fotos warten auf ihre Analyse oder darauf, dass Sie sie unter „Sicherung der Namen“ ansehen.')),
+    ('%n photo is left out: it is not known how it is turned (HEIC photos, for example).', '%n photos are left out: it is not known how they are turned (HEIC photos, for example).'): (
+        ('%n Foto wird ausgelassen: Es ist nicht bekannt, wie es gedreht ist (zum Beispiel HEIC-Fotos).', '%n Fotos werden ausgelassen: Es ist nicht bekannt, wie sie gedreht sind (zum Beispiel HEIC-Fotos).'),
+        ('%n Foto wird ausgelassen: Es ist nicht bekannt, wie es gedreht ist (zum Beispiel HEIC-Fotos).', '%n Fotos werden ausgelassen: Es ist nicht bekannt, wie sie gedreht sind (zum Beispiel HEIC-Fotos).')),
+    ('The names are still in %n photo, from before.', 'The names are still in %n photos, from before.'): (
+        ('Die Namen stehen noch von früher in %n Foto.', 'Die Namen stehen noch von früher in %n Fotos.'),
+        ('Die Namen stehen noch von früher in %n Foto.', 'Die Namen stehen noch von früher in %n Fotos.')),
+    ('The names could not be taken out of %n photo: its XMP or its sidecar file cannot be read any more.', 'The names could not be taken out of %n photos: their XMP or their sidecar files cannot be read any more.'): (
+        ('Aus %n Foto ließen sich die Namen nicht entfernen: Seine XMP-Daten oder seine Begleitdatei lassen sich nicht mehr lesen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen: Ihre XMP-Daten oder Begleitdateien lassen sich nicht mehr lesen.'),
+        ('Aus %n Foto ließen sich die Namen nicht entfernen: Seine XMP-Daten oder seine Begleitdatei lassen sich nicht mehr lesen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen: Ihre XMP-Daten oder Begleitdateien lassen sich nicht mehr lesen.')),
+    ('The names could not be taken out of %n photo.', 'The names could not be taken out of %n photos.'): (
+        ('Aus %n Foto ließen sich die Namen nicht entfernen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen.'),
+        ('Aus %n Foto ließen sich die Namen nicht entfernen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen.')),
 }
 
 

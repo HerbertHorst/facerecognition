@@ -522,3 +522,41 @@ ul.autocomplete mark {
 #fr-previous-model button {
 	margin-top: 8px;
 }
+
+/* Personal settings: the names in the photos */
+
+#fr-xmp .fr-xmp-choices {
+	max-width: 760px;
+}
+
+#fr-xmp .fr-xmp-actions {
+	margin: 12px 0;
+}
+
+#fr-xmp .fr-xmp-state {
+	margin: 12px 0;
+	max-width: 760px;
+}
+
+#fr-xmp .fr-xmp-state p {
+	margin: 2px 0;
+}
+
+#fr-xmp .fr-xmp-state button {
+	margin-top: 8px;
+}
+
+#fr-xmp .fr-xmp-state .icon-loading-small {
+	display: inline-block;
+	vertical-align: middle;
+	margin-right: 8px;
+}
+
+.fr-xmp-list {
+	margin: 8px 0 8px 20px;
+	list-style: disc;
+}
+
+.fr-xmp-list li {
+	margin: 4px 0;
+}

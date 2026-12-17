@@ -617,6 +617,46 @@ class ImageMapper extends QBMapper {
 	}
 
 	/**
+	 * The photos of the user the model is to analyze again, or to measure:
+	 * what was found on them is not known yet.
+	 *
+	 * @return int[] file ids
+	 */
+	public function findUnsettledFiles(string $userId, int $model): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('file')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($model, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('is_processed', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->in('meta_state', $qb->createNamedParameter([ImageMeta::STATE_PENDING, ImageMeta::STATE_CHANGED], IQueryBuilder::PARAM_INT_ARRAY))
+			));
+		$result = $qb->executeQuery();
+		$fileIds = [];
+		while ($row = $result->fetch()) {
+			$fileIds[] = (int) $row['file'];
+		}
+		$result->closeCursor();
+		return $fileIds;
+	}
+
+	/**
+	 * The file has a new size, and is the same picture: the app wrote only
+	 * its metadata. Every model that knows what it found its faces on knows
+	 * the new size.
+	 */
+	public function setFileSizeOfFile(string $userId, int $fileId, int $fileSize): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('meta_file_size', $qb->createNamedParameter($fileSize, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('file', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('meta_state', $qb->createNamedParameter(ImageMeta::STATE_KNOWN, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/**
 	 * The file changed: what the other models found on it is from before, and
 	 * is never taken over by itself any more. Their faces stay where they are.
 	 */

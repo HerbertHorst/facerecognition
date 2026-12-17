@@ -354,6 +354,29 @@ class WaitlistMapper {
 		return $existing;
 	}
 
+	/**
+	 * The photos of the user with a name on the waitlist that may still come
+	 * back by itself or by a look of the user.
+	 *
+	 * @return int[] file ids
+	 */
+	public function findFilesWithPendingNames(string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('file_id')
+			->from(self::TABLE)
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->in('state', $qb->createNamedParameter([self::STATE_NEW, self::STATE_WAITING, self::STATE_REVIEW], IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($qb->expr()->isNotNull('person'))
+			->andWhere($qb->expr()->isNotNull('file_id'));
+		$result = $qb->executeQuery();
+		$fileIds = [];
+		while ($row = $result->fetch()) {
+			$fileIds[] = (int) $row['file_id'];
+		}
+		$result->closeCursor();
+		return $fileIds;
+	}
+
 	private function onlyUnkeptOlderThan(IQueryBuilder $qb, int $olderThan): void {
 		$qb->andWhere($qb->expr()->lt('created_at', $qb->createNamedParameter($olderThan, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->orX(
