@@ -362,8 +362,11 @@ class PostWriteListener implements IEventListener {
 
 		$fileId = (int) $node->getId();
 		$known = $this->othersWithImage($fileId, $handled);
-		foreach ($known as $userId => $imageId) {
+		// A photo back from the trash bin is the picture it was: what the
+		// accounts that still have it found on it holds.
+		foreach ($restored ? [] : $known as $userId => $imageId) {
 			if (!$this->settingsService->getUserEnabled($userId)) {
+				// Its data goes when the job sees the analysis is off.
 				continue;
 			}
 			$this->imageWritten($userId, $fileId, $modelId, null, false);
