@@ -34,6 +34,21 @@
 			<div class="icon icon-contacts-dark"/>
 			<p>{{ t('facerecognition', 'Facial recognition is disabled for this folder') }}</p>
 		</div>
+		<div v-else-if="!isAllowedFile && isShared && !loading" class="shared-photo">
+			<template v-for="other in others" :key="other.user">
+				<h5 class="shared-photo__account">{{ t('facerecognition', 'Persons of {user}', { user: other.userName }) }}</h5>
+				<ul class="faces-list">
+					<li v-for="person in other.persons" :key="person.face_id" class="face-entry">
+						<img class="face-preview" :src="person.thumb_url" width="48" height="48">
+						<span class="face-name" :class="{ 'unknown-name': !person.name }">{{ person.name || t('facerecognition', 'Unnamed person') }}</span>
+					</li>
+				</ul>
+			</template>
+			<p class="shared-photo__note">
+				{{ t('facerecognition', 'This photo is shared with you. Its faces are managed by the account that shares it.') }}
+				<span v-html="sharedSettingsUrl" />
+			</p>
+		</div>
 		<div v-else-if="!isAllowedFile && !loading" class="emptycontent">
 			<div class="icon icon-contacts-dark"/>
 			<p>{{ t('facerecognition', 'The type of storage is not supported to analyze your photos') }}</p>
@@ -78,7 +93,7 @@
 		</div>
 		<p v-if="canMarkFaces" class="mark-faces">
 			<button ref="markFaces" type="button" @click="marking = true">
-				{{ t('facerecognition', 'Mark faces') }}
+				{{ onlyShared ? t('facerecognition', 'Show the faces on the photo') : t('facerecognition', 'Mark faces') }}
 			</button>
 		</p>
 		<FaceMarkingDialog v-if="marking"
@@ -142,6 +157,10 @@ export default {
 			loading: true,
 			isEnabledByUser: false,
 			isAllowedFile: false,
+			/** Whether the photo is shared by another account */
+			isShared: false,
+			/** The persons the other accounts have on the photo, account by account */
+			others: [],
 			isParentEnabled: false,
 			isProcessed: false,
 			isDirectory: false,
@@ -160,10 +179,22 @@ export default {
 		faqUrl() {
 			return t('facerecognition', 'See <a target="_blank" href="{docsLink}">documentation ↗</a>.', { docsLink: 'https://github.com/matiasdelellis/facerecognition/wiki/FAQ' })
 		},
-		/** Faces can be marked on a photo the analysis takes, analyzed or not. */
+		sharedSettingsUrl() {
+			return t('facerecognition', 'To name and correct them yourself, switch that on in the <a target="_blank" href="{settingsLink}">settings ↗</a>.', { settingsLink: generateUrl('settings/user/facerecognition') })
+		},
+		/** A photo that is shared and not analyzed for this account: only the faces of the others are there. */
+		onlyShared() {
+			return !this.isAllowedFile && this.isShared
+		},
+		/**
+		 * Faces can be marked on a photo the analysis takes, analyzed or not.
+		 * On a photo that is only shared, the dialog shows the faces of the
+		 * other accounts, when there are any.
+		 */
 		canMarkFaces() {
 			return !this.loading && !this.error && !this.isDirectory
-				&& this.isEnabledByUser && this.isAllowedFile && this.isParentEnabled
+				&& this.isEnabledByUser && this.isParentEnabled
+				&& (this.isAllowedFile || (this.isShared && this.others.length > 0))
 				&& !!this.node?.mime?.startsWith('image/')
 		},
 	},
@@ -210,6 +241,8 @@ export default {
 			this.loading = true
 			this.error = ''
 			this.isProcessed = false
+			this.isShared = false
+			this.others = []
 			this.knownPersons = []
 			this.unknownPersons = []
 			this.marking = false
@@ -255,6 +288,8 @@ export default {
 			this.isEnabledByUser = data.enabled
 			this.isAllowedFile = data.is_allowed
 			this.isParentEnabled = data.parent_detection
+			this.isShared = !isDirectory && !!data.is_shared
+			this.others = isDirectory ? [] : (data.others ?? [])
 			this.isProcessed = isDirectory ? false : data.is_processed
 			this.isChildrensEnabled = !isDirectory ? false : data.descendant_detection
 			this.knownPersons = []
@@ -295,6 +330,20 @@ export default {
 
 .mark-faces {
 	text-align: center;
+}
+
+.shared-photo__account {
+	margin: 10px 0 0;
+	font-weight: bold;
+}
+
+.shared-photo__note {
+	margin: 0 0 12px;
+	color: var(--color-text-maxcontrast);
+}
+
+.shared-photo__note :deep(a) {
+	text-decoration: underline;
 }
 
 .face-entry {

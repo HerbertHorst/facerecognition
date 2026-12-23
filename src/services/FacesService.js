@@ -19,10 +19,22 @@ const api = (path) => generateUrl('/apps/facerecognition/api/2.0' + path)
  * photo in the pixels all of that is measured in.
  *
  * @param {number} fileId the file
- * @return {Promise<object>} faces, regions, limits, manualSearch, image
+ * @return {Promise<object>} faces, regions, limits, manualSearch, image,
+ *  analyzed, others
  */
 export async function getFacesOfFile(fileId) {
-	return (await axios.get(api(`/file/${fileId}/faces`), { params: { withImage: 1 } })).data
+	return (await axios.get(api(`/file/${fileId}/faces`), { params: { withImage: 1, withOthers: 1 } })).data
+}
+
+/**
+ * Says who a face of another account is, in that account, or with no name
+ * that it is not who it was. That account has to allow it.
+ *
+ * @param {number} faceId a face of another account
+ * @param {string} name the name of the person, or '' to take the name away
+ */
+export async function nameFaceOfOther(faceId, name) {
+	return (await axios.put(api(`/shared/face/${faceId}/name`), { name })).data
 }
 
 /**

@@ -565,6 +565,109 @@ STRINGS = {
     ('The names could not be taken out of %n photo.', 'The names could not be taken out of %n photos.'): (
         ('Aus %n Foto ließen sich die Namen nicht entfernen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen.'),
         ('Aus %n Foto ließen sich die Namen nicht entfernen.', 'Aus %n Fotos ließen sich die Namen nicht entfernen.')),
+
+    # Shared photos: managing them oneself, the names of the other account, letting it correct
+    'Shared photos': ('Geteilte Fotos', 'Geteilte Fotos'),
+    'Unnamed person': ('Unbenannte Person', 'Unbenannte Person'),
+    'On a photo another account shares with you, you see the persons of that account, and cannot change them. Here you choose whether that stays so.': (
+        'Auf einem Foto, das ein anderes Konto mit dir teilt, siehst du die Personen dieses Kontos und kannst sie nicht ändern. Hier legst du fest, ob das so bleibt.',
+        'Auf einem Foto, das ein anderes Konto mit Ihnen teilt, sehen Sie die Personen dieses Kontos und können sie nicht ändern. Hier legen Sie fest, ob das so bleibt.'),
+    'Switch the analysis on to use these settings.': (
+        'Schalte die Analyse ein, um diese Einstellungen zu nutzen.',
+        'Schalten Sie die Analyse ein, um diese Einstellungen zu nutzen.'),
+    'Manage the faces on photos shared with me myself': (
+        'Gesichter auf mit mir geteilten Fotos selbst verwalten',
+        'Gesichter auf mit mir geteilten Fotos selbst verwalten'),
+    'The administrator switched this on for every account: the photos shared with you are analyzed like your own.': (
+        'Die Administration hat das für alle Konten eingeschaltet: Mit dir geteilte Fotos werden wie deine eigenen analysiert.',
+        'Die Administration hat das für alle Konten eingeschaltet: Mit Ihnen geteilte Fotos werden wie Ihre eigenen analysiert.'),
+    'The photos shared with you are analyzed like your own: the faces on them are yours, to name, merge and correct, and they go to your own persons. Nothing changes for the account that shares them. The names it gave are shown to you as proposals.': (
+        'Mit dir geteilte Fotos werden wie deine eigenen analysiert: Die Gesichter darauf gehören dir, du kannst sie benennen, zusammenführen und korrigieren, und sie kommen zu deinen eigenen Personen. Für das Konto, das sie teilt, ändert sich nichts. Die Namen, die es vergeben hat, werden dir als Vorschläge angezeigt.',
+        'Mit Ihnen geteilte Fotos werden wie Ihre eigenen analysiert: Die Gesichter darauf gehören Ihnen, Sie können sie benennen, zusammenführen und korrigieren, und sie kommen zu Ihren eigenen Personen. Für das Konto, das sie teilt, ändert sich nichts. Die Namen, die es vergeben hat, werden Ihnen als Vorschläge angezeigt.'),
+    'Saved. The background job looks for the photos shared with you on its next run.': (
+        'Gespeichert. Der Hintergrundjob sucht beim nächsten Lauf nach den mit dir geteilten Fotos.',
+        'Gespeichert. Der Hintergrundjob sucht beim nächsten Lauf nach den mit Ihnen geteilten Fotos.'),
+    'Saved. The background job takes the faces of the shared photos out on its next run.': (
+        'Gespeichert. Der Hintergrundjob entfernt die Gesichter der geteilten Fotos beim nächsten Lauf.',
+        'Gespeichert. Der Hintergrundjob entfernt die Gesichter der geteilten Fotos beim nächsten Lauf.'),
+    'Let the accounts I share photos with correct my faces on them': (
+        'Konten, mit denen ich Fotos teile, dürfen meine Gesichter darauf korrigieren',
+        'Konten, mit denen ich Fotos teile, dürfen meine Gesichter darauf korrigieren'),
+    'Who may change a photo you can both see can say who a face of yours on it is, or take a wrong name away. Always a single face, never a whole person.': (
+        'Wer ein Foto ändern darf, das ihr beide seht, kann sagen, wer ein Gesicht von dir darauf ist, oder einen falschen Namen entfernen. Immer nur ein einzelnes Gesicht, nie eine ganze Person.',
+        'Wer ein Foto ändern darf, das Sie beide sehen, kann sagen, wer ein Gesicht von Ihnen darauf ist, oder einen falschen Namen entfernen. Immer nur ein einzelnes Gesicht, nie eine ganze Person.'),
+    'Stop managing the shared photos yourself?': (
+        'Geteilte Fotos nicht mehr selbst verwalten?',
+        'Geteilte Fotos nicht mehr selbst verwalten?'),
+    'The faces of the photos shared with you are taken out of your persons on the next run of the background job. What you decided about them is remembered, and comes back if you switch this on again.': (
+        'Die Gesichter der mit dir geteilten Fotos werden beim nächsten Lauf des Hintergrundjobs aus deinen Personen entfernt. Was du zu ihnen entschieden hast, wird gemerkt und kommt zurück, wenn du das wieder einschaltest.',
+        'Die Gesichter der mit Ihnen geteilten Fotos werden beim nächsten Lauf des Hintergrundjobs aus Ihren Personen entfernt. Was Sie zu ihnen entschieden haben, wird gemerkt und kommt zurück, wenn Sie das wieder einschalten.'),
+    'Your own photos, and the photos you share with others, stay as they are.': (
+        'Deine eigenen Fotos und die Fotos, die du mit anderen teilst, bleiben, wie sie sind.',
+        'Ihre eigenen Fotos und die Fotos, die Sie mit anderen teilen, bleiben, wie sie sind.'),
+    'Stop': ('Beenden', 'Beenden'),
+    'Let others correct your faces?': (
+        'Andere deine Gesichter korrigieren lassen?',
+        'Andere Ihre Gesichter korrigieren lassen?'),
+    'Everybody who may change a photo you can both see can then say who a face of yours on that photo is, or that it is not who you said. That changes your persons: a name somebody else gives is a name in your account.': (
+        'Alle, die ein Foto ändern dürfen, das ihr beide seht, können dann sagen, wer ein Gesicht von dir auf diesem Foto ist, oder dass es nicht die Person ist, die du angegeben hast. Das ändert deine Personen: Ein Name, den jemand anderes vergibt, ist ein Name in deinem Konto.',
+        'Alle, die ein Foto ändern dürfen, das Sie beide sehen, können dann sagen, wer ein Gesicht von Ihnen auf diesem Foto ist, oder dass es nicht die Person ist, die Sie angegeben haben. Das ändert Ihre Personen: Ein Name, den jemand anderes vergibt, ist ein Name in Ihrem Konto.'),
+    'It is always a single face, never a whole person, and never a photo they cannot change themselves. You can switch it off at any time; what was corrected until then stays.': (
+        'Es ist immer ein einzelnes Gesicht, nie eine ganze Person und nie ein Foto, das sie selbst nicht ändern dürfen. Du kannst das jederzeit ausschalten; was bis dahin korrigiert wurde, bleibt.',
+        'Es ist immer ein einzelnes Gesicht, nie eine ganze Person und nie ein Foto, das sie selbst nicht ändern dürfen. Sie können das jederzeit ausschalten; was bis dahin korrigiert wurde, bleibt.'),
+    'Allow': ('Erlauben', 'Erlauben'),
+    'A face of the account of {user}, not one of yours.': (
+        'Ein Gesicht aus dem Konto von {user}, keines von deinen.',
+        'Ein Gesicht aus dem Konto von {user}, keines von Ihren.'),
+    '{user} lets you correct it. What you save here changes the persons of that account, for this face only.': (
+        '{user} erlaubt dir, es zu korrigieren. Was du hier speicherst, ändert die Personen dieses Kontos, nur für dieses Gesicht.',
+        '{user} erlaubt Ihnen, es zu korrigieren. Was Sie hier speichern, ändert die Personen dieses Kontos, nur für dieses Gesicht.'),
+    'You cannot correct it, since you are not allowed to change this photo.': (
+        'Du kannst es nicht korrigieren, weil du dieses Foto nicht ändern darfst.',
+        'Sie können es nicht korrigieren, weil Sie dieses Foto nicht ändern dürfen.'),
+    'You cannot correct it. {user} can allow that in the personal settings, under "Shared photos".': (
+        'Du kannst es nicht korrigieren. {user} kann das in den persönlichen Einstellungen unter „Geteilte Fotos“ erlauben.',
+        'Sie können es nicht korrigieren. {user} kann das in den persönlichen Einstellungen unter „Geteilte Fotos“ erlauben.'),
+    'The face is nobody in that account then, until it is named again.': (
+        'Das Gesicht ist dann in diesem Konto niemand, bis es wieder benannt wird.',
+        'Das Gesicht ist dann in diesem Konto niemand, bis es wieder benannt wird.'),
+    'Not this person': ('Nicht diese Person', 'Nicht diese Person'),
+    'The face is "{name}" now, in the account of {user}.': (
+        'Das Gesicht ist jetzt „{name}“, im Konto von {user}.',
+        'Das Gesicht ist jetzt „{name}“, im Konto von {user}.'),
+    'The face has no name any more, in the account of {user}.': (
+        'Das Gesicht hat im Konto von {user} keinen Namen mehr.',
+        'Das Gesicht hat im Konto von {user} keinen Namen mehr.'),
+    'You are not allowed to correct this face any more.': (
+        'Du darfst dieses Gesicht nicht mehr korrigieren.',
+        'Sie dürfen dieses Gesicht nicht mehr korrigieren.'),
+    '{name}, in the account of {user}': ('{name}, im Konto von {user}', '{name}, im Konto von {user}'),
+    '{user} named the face at this place of the photo. Click to give it that name in your account too.': (
+        '{user} hat das Gesicht an dieser Stelle des Fotos benannt. Klicke, um ihm auch in deinem Konto diesen Namen zu geben.',
+        '{user} hat das Gesicht an dieser Stelle des Fotos benannt. Klicken Sie, um ihm auch in Ihrem Konto diesen Namen zu geben.'),
+    '"{name}", as {user} says': ('„{name}“, laut {user}', '„{name}“, laut {user}'),
+    '{name}?': ('{name}?', '{name}?'),
+    'as {user} says': ('laut {user}', 'laut {user}'),
+    'This photo is shared with you, and its faces are managed by the account that shares it. To name and correct them yourself, switch on "Manage the faces on photos shared with me myself" in your personal settings.': (
+        'Dieses Foto ist mit dir geteilt, und seine Gesichter verwaltet das Konto, das es teilt. Um sie selbst zu benennen und zu korrigieren, schalte in deinen persönlichen Einstellungen „Gesichter auf mit mir geteilten Fotos selbst verwalten“ ein.',
+        'Dieses Foto ist mit Ihnen geteilt, und seine Gesichter verwaltet das Konto, das es teilt. Um sie selbst zu benennen und zu korrigieren, schalten Sie in Ihren persönlichen Einstellungen „Gesichter auf mit mir geteilten Fotos selbst verwalten“ ein.'),
+    'Show the faces of other accounts': ('Gesichter anderer Konten anzeigen', 'Gesichter anderer Konten anzeigen'),
+    'Of another account': ('Von einem anderen Konto', 'Von einem anderen Konto'),
+    'Click a face to see whose it is. Zoom with the mouse wheel or two fingers, and move the photo with the middle mouse button or two fingers.': (
+        'Klicke ein Gesicht an, um zu sehen, wem es gehört. Zoome mit dem Mausrad oder zwei Fingern und verschiebe das Foto mit der mittleren Maustaste oder zwei Fingern.',
+        'Klicken Sie ein Gesicht an, um zu sehen, wem es gehört. Zoomen Sie mit dem Mausrad oder zwei Fingern und verschieben Sie das Foto mit der mittleren Maustaste oder zwei Fingern.'),
+    'Persons of {user}': ('Personen von {user}', 'Personen von {user}'),
+    'This photo is shared with you. Its faces are managed by the account that shares it.': (
+        'Dieses Foto ist mit dir geteilt. Seine Gesichter verwaltet das Konto, das es teilt.',
+        'Dieses Foto ist mit Ihnen geteilt. Seine Gesichter verwaltet das Konto, das es teilt.'),
+    'To name and correct them yourself, switch that on in the <a target="_blank" href="{settingsLink}">settings ↗</a>.': (
+        'Um sie selbst zu benennen und zu korrigieren, schalte das in den <a target="_blank" href="{settingsLink}">Einstellungen ↗</a> ein.',
+        'Um sie selbst zu benennen und zu korrigieren, schalten Sie das in den <a target="_blank" href="{settingsLink}">Einstellungen ↗</a> ein.'),
+    'Show the faces on the photo': ('Gesichter auf dem Foto anzeigen', 'Gesichter auf dem Foto anzeigen'),
+    'Named on shared photos:': ('Auf geteilten Fotos benannt:', 'Auf geteilten Fotos benannt:'),
+    ('{user} gave that name to %n face of this group.', '{user} gave that name to %n faces of this group.'): (
+        ('{user} hat %n Gesicht dieser Gruppe so benannt.', '{user} hat %n Gesichter dieser Gruppe so benannt.'),
+        ('{user} hat %n Gesicht dieser Gruppe so benannt.', '{user} hat %n Gesichter dieser Gruppe so benannt.')),
 }
 
 

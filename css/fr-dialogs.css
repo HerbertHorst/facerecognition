@@ -552,6 +552,27 @@ ul.autocomplete mark {
 	margin-right: 8px;
 }
 
+/* The names other accounts gave, in the dialog that asks who a group is */
+
+.fr-dialog-suggestions {
+	margin: 8px 0 0;
+}
+
+.fr-dialog-suggestions button {
+	margin: 2px 4px 2px 0;
+}
+
+/* Personal settings: the photos other accounts share */
+
+#fr-shared .fr-shared-toggle {
+	margin: 12px 0;
+	max-width: 760px;
+}
+
+#fr-shared .fr-shared-toggle .settings-hint {
+	margin: 2px 0 0 30px;
+}
+
 .fr-xmp-list {
 	margin: 8px 0 8px 20px;
 	list-style: disc;

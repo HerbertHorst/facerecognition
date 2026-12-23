@@ -103,6 +103,8 @@ class FileController extends Controller {
 		$resp['enabled'] = true;
 		$resp['is_allowed'] = $this->fileService->isAllowedNode($file);
 		$resp['parent_detection'] = !$this->fileService->isUnderNoDetection($file);
+		// Shared by another account: analyzed for this one only if it asks.
+		$resp['is_shared'] = $this->fileService->isSharedFile($file);
 		$resp['image_id'] = $image ? $image->getId() : 0;
 		$resp['is_processed'] = $image ? $image->getIsProcessed() : false;
 		$resp['error'] = $image ? $image->getError() : null;

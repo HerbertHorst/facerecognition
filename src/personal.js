@@ -13,6 +13,7 @@ import {
 } from './settingsDialogs.js';
 import { CHANGED, NAMES_CHANGED, mountBackupSection } from './backupSection.js';
 import { mountXmpSection, xmpNamesStay } from './xmpSection.js';
+import { mountSharedSection } from './sharedSection.js';
 
 (function (OC, window) {
 'use strict';
@@ -433,7 +434,7 @@ View.prototype = {
                     self.reload();
                 }
             }
-        }, hint);
+        }, hint, cluster.suggestions);
     },
     renameIgnoredClusterDialog: function () {
         const self = this;
@@ -860,6 +861,10 @@ const view = new View(persons);
 const backupContainer = document.getElementById('fr-backup');
 if (backupContainer) {
     mountBackupSection(backupContainer);
+}
+const sharedContainer = document.getElementById('fr-shared');
+if (sharedContainer) {
+    mountSharedSection(sharedContainer);
 }
 const xmpContainer = document.getElementById('fr-xmp');
 if (xmpContainer) {

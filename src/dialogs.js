@@ -304,6 +304,29 @@
 
             attachAutocomplete(input);
 
+            if (suggestions && suggestions.length) {
+                const proposals = el('p', {
+                    class: 'fr-dialog-suggestions',
+                    text: t('facerecognition', 'Named on shared photos:') + ' ',
+                });
+                suggestions.forEach(function (suggestion) {
+                    const button = el('button', {
+                        type: 'button',
+                        text: t('facerecognition', '"{name}", as {user} says', { name: suggestion.name, user: suggestion.userName }),
+                        title: n('facerecognition',
+                            '{user} gave that name to %n face of this group.',
+                            '{user} gave that name to %n faces of this group.',
+                            suggestion.faces, { user: suggestion.userName }),
+                    });
+                    button.addEventListener('click', function () {
+                        input.value = suggestion.name;
+                        input.focus();
+                    });
+                    proposals.appendChild(button);
+                });
+                built.content.appendChild(proposals);
+            }
+
             input.addEventListener('keydown', function (event) {
                 event.stopPropagation();
                 if (event.key === 'Enter') {
@@ -343,8 +366,11 @@
         /**
          * @param {object} [hint] { person, faces, rest }: a backup gave
          *  `faces` faces of this group to `person`, and `rest` faces are left
+         * @param {object[]} [suggestions] { name, userName, faces }: the
+         *  names other accounts gave to faces of this group, on the photos
+         *  they share. Proposals: a click puts one into the field.
          */
-        assignName: function (faces, callback, hint) {
+        assignName: function (faces, callback, hint, suggestions) {
             const id = 'fr-assign-dialog';
             const built = buildDialog(
                 id,
