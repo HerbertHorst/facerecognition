@@ -19,6 +19,7 @@ use OCA\FaceRecognition\Db\PersonMapper;
 use OCA\FaceRecognition\Service\FileService;
 
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\SharedFacesService;
 
 use OCA\FaceRecognition\Service\UrlService;
 
@@ -45,6 +46,9 @@ class FileController extends Controller {
 	/** @var UrlService */
 	private $urlService;
 
+	/** @var SharedFacesService */
+	private $sharedFacesService;
+
 	/** @var string */
 	private $userId;
 
@@ -57,6 +61,7 @@ class FileController extends Controller {
 	                            FileService     $fileService,
 	                            SettingsService $settingsService,
 	                            UrlService      $urlService,
+	                            SharedFacesService $sharedFacesService,
 	                            $UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -68,6 +73,7 @@ class FileController extends Controller {
 		$this->fileService     = $fileService;
 		$this->settingsService = $settingsService;
 		$this->urlService      = $urlService;
+		$this->sharedFacesService = $sharedFacesService;
 		$this->userId          = $UserId;
 	}
 
@@ -102,7 +108,31 @@ class FileController extends Controller {
 		$resp['error'] = $image ? $image->getError() : null;
 		$resp['persons'] = array();
 
+		// What the other accounts have on the photo: the names they gave are
+		// proposed for the faces nobody named here, and their persons are
+		// listed, since they are all there is on a photo that is shared and
+		// not analyzed for this account.
+		$others = $this->sharedFacesService->findFacesOfOthers($this->userId, $modelId, $fileId);
+		$resp['others'] = [];
+		foreach ($others as $otherId => $theirs) {
+			$persons = [];
+			foreach ($theirs as $their) {
+				$persons[] = [
+					'name'      => $their['personName'],
+					'face_id'   => $their['id'],
+					'thumb_url' => $this->urlService->getThumbUrl($their['id'], 50),
+				];
+			}
+			$resp['others'][] = [
+				'user'     => (string) $otherId,
+				'userName' => $this->sharedFacesService->displayNameOf((string) $otherId),
+				'canEdit'  => $this->sharedFacesService->canEdit($this->userId, (string) $otherId, $file),
+				'persons'  => $persons,
+			];
+		}
+
 		$faces = $this->faceMapper->findFromFile($this->userId, $modelId, $fileId);
+		$suggestions = empty($others) ? [] : $this->sharedFacesService->suggestNamesForFaces($faces, $others);
 		foreach ($faces as $face) {
 			// When there are faces but still dont have person, the process is not completed yet.
 			// See issue https://github.com/matiasdelellis/facerecognition/issues/255
@@ -133,6 +163,8 @@ class FileController extends Controller {
 			$facePerson['face_id'] = $face->getId();
 			$facePerson['thumb_url'] = $this->urlService->getThumbUrl($face->getId(), 50);
 			$facePerson['photos_url'] = $personName ? $this->urlService->getRedirectToPersonUrl($personName) : null;
+			// The name another account gave to the face at the same place.
+			$facePerson['suggestion'] = is_null($personName) ? ($suggestions[(int) $face->getId()] ?? null) : null;
 
 			$resp['persons'][] = $facePerson;
 		}

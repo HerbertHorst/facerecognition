@@ -275,6 +275,7 @@ class AnalysisTakesOverManualFaceTest extends ManualFaceIntegrationTestCase {
 			$this->container->query(SettingsService::class),
 			$this->urlService(),
 			$this->container->query(ImportMapper::class),
+			$this->container->query(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			$this->user->getUID());
 	}
 
@@ -290,6 +291,7 @@ class AnalysisTakesOverManualFaceTest extends ManualFaceIntegrationTestCase {
 			$this->container->query(ManualRegionMapper::class),
 			$this->container->query(ManualFaceService::class),
 			$this->container->query(FileService::class),
+			$this->container->query(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			$this->user->getUID());
 	}
 }

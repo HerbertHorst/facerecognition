@@ -206,6 +206,19 @@ class SettingsService {
 	const HANDLE_SHARED_FILES_KEY = 'handle_shared_files';
 	const DEFAULT_HANDLE_SHARED_FILES = 'false';
 
+	/**
+	 * User setting to analyze the photos shared with the account, like its
+	 * own: it gets faces and persons of its own for them. It carries the name
+	 * of the hidden setting on purpose, which asks the same for every account.
+	 */
+	const USER_HANDLE_SHARED_FILES_KEY = 'handle_shared_files';
+
+	/**
+	 * User setting that lets whoever may change a photo correct the name of a
+	 * face of the account on that photo.
+	 */
+	const USER_SHARED_EDIT_KEY = 'shared_edit';
+
 	/** Hidden setting that allows to analyze external files */
 	const HANDLE_EXTERNAL_FILES_KEY = 'handle_external_files';
 	const DEFAULT_HANDLE_EXTERNAL_FILES = 'false';
@@ -648,6 +661,56 @@ class SettingsService {
 	public function getHandleSharedFiles(): bool {
 		$handle = $this->config->getAppValue(Application::APP_NAME, self::HANDLE_SHARED_FILES_KEY, self::DEFAULT_HANDLE_SHARED_FILES);
 		return ($handle === 'true');
+	}
+
+	/**
+	 * Whether the account asked for faces of its own on the photos shared
+	 * with it.
+	 */
+	public function getUserHandleSharedFiles(?string $userId = null): bool {
+		$userId = $userId ?? $this->userId;
+		if (is_null($userId)) {
+			return false;
+		}
+		return $this->config->getUserValue($userId, Application::APP_NAME, self::USER_HANDLE_SHARED_FILES_KEY, 'false') === 'true';
+	}
+
+	public function setUserHandleSharedFiles(bool $handle, ?string $userId = null): void {
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_HANDLE_SHARED_FILES_KEY, $handle ? 'true' : 'false');
+	}
+
+	/**
+	 * Whether the photos shared with the account are analyzed for it: the
+	 * administrator asked for it for everybody, or the account for itself.
+	 */
+	public function getHandleSharedFilesFor(?string $userId = null): bool {
+		return $this->getHandleSharedFiles() || $this->getUserHandleSharedFiles($userId);
+	}
+
+	/**
+	 * The accounts that asked for faces of their own on the photos shared
+	 * with them.
+	 *
+	 * @return string[]
+	 */
+	public function getUsersHandlingSharedFiles(): array {
+		return $this->config->getUsersForUserValue(Application::APP_NAME, self::USER_HANDLE_SHARED_FILES_KEY, 'true');
+	}
+
+	/**
+	 * Whether the account lets whoever may change a photo correct the name
+	 * of a face of the account on that photo.
+	 */
+	public function getUserSharedEdit(?string $userId = null): bool {
+		$userId = $userId ?? $this->userId;
+		if (is_null($userId)) {
+			return false;
+		}
+		return $this->config->getUserValue($userId, Application::APP_NAME, self::USER_SHARED_EDIT_KEY, 'false') === 'true';
+	}
+
+	public function setUserSharedEdit(bool $allow, ?string $userId = null): void {
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_SHARED_EDIT_KEY, $allow ? 'true' : 'false');
 	}
 
 	public function getHandleExternalFiles(): bool {

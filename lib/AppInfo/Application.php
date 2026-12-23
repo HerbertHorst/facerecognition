@@ -35,13 +35,21 @@ use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\EventDispatcher\IEventDispatcher;
 
 use OCA\Files\Event\LoadSidebar;
+use OCP\Files\Events\Node\BeforeNodeDeletedEvent;
+use OCP\Files\Events\Node\BeforeNodeRenamedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
+use OCP\Files\Events\Node\NodeRenamedEvent;
 use OCP\Files\Events\Node\NodeWrittenEvent;
+use OCP\Share\Events\ShareAcceptedEvent;
+use OCP\Share\Events\ShareCreatedEvent;
+use OCP\Share\Events\ShareDeletedEvent;
+use OCP\Share\Events\ShareDeletedFromSelfEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 use OCA\FaceRecognition\Listener\LoadSidebarListener;
 use OCA\FaceRecognition\Listener\PostDeleteListener;
 use OCA\FaceRecognition\Listener\PostWriteListener;
+use OCA\FaceRecognition\Listener\SharedAccessListener;
 use OCA\FaceRecognition\Listener\UserDeletedListener;
 
 use OCA\FaceRecognition\Search\PersonSearchProvider;
@@ -74,6 +82,16 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(NodeWrittenEvent::class, PostWriteListener::class);
 		$context->registerEventListener(PostWriteListener::NODE_RESTORED_EVENT, PostWriteListener::class);
 		$context->registerEventListener(NodeDeletedEvent::class, PostDeleteListener::class);
+		// Who a folder is shared with is only known before it is deleted.
+		$context->registerEventListener(BeforeNodeDeletedEvent::class, PostDeleteListener::class);
+
+		// What an account reaches through a share changes without a write.
+		$context->registerEventListener(ShareCreatedEvent::class, SharedAccessListener::class);
+		$context->registerEventListener(ShareAcceptedEvent::class, SharedAccessListener::class);
+		$context->registerEventListener(ShareDeletedEvent::class, SharedAccessListener::class);
+		$context->registerEventListener(ShareDeletedFromSelfEvent::class, SharedAccessListener::class);
+		$context->registerEventListener(BeforeNodeRenamedEvent::class, SharedAccessListener::class);
+		$context->registerEventListener(NodeRenamedEvent::class, SharedAccessListener::class);
 	}
 
 	public function boot(IBootContext $context): void {

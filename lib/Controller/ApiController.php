@@ -48,6 +48,7 @@ use OCA\FaceRecognition\Helper\ImageUtil;
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ManualFaceService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\SharedFacesService;
 use OCA\FaceRecognition\Service\UrlService;
 
 class ApiController extends NcApiController {
@@ -82,6 +83,9 @@ class ApiController extends NcApiController {
 	/** @var FileService */
 	private $fileService;
 
+	/** @var SharedFacesService */
+	private $sharedFacesService;
+
 	/** @var string */
 	private $userId;
 
@@ -97,6 +101,7 @@ ClusterMapper   $clusterMapper,
 		ManualRegionMapper $manualRegionMapper,
 		ManualFaceService $manualFaceService,
 		FileService     $fileService,
+		SharedFacesService $sharedFacesService,
 		$UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -110,6 +115,7 @@ $this->clusterMapper  = $clusterMapper;
 		$this->manualRegionMapper = $manualRegionMapper;
 		$this->manualFaceService = $manualFaceService;
 		$this->fileService     = $fileService;
+		$this->sharedFacesService = $sharedFacesService;
 		$this->userId          = $UserId;
 	}
 
@@ -625,6 +631,53 @@ $this->clusterMapper  = $clusterMapper;
 	}
 
 	/**
+	 * Says who a face of another account is, on a photo the user reaches:
+	 * the face goes to the person of that name in the account it belongs
+	 * to, and with no name it is taken away from the person its group is.
+	 * Only that one face, and only when its account allows it and the user
+	 * may change the photo.
+	 *
+	 * @NoAdminRequired
+	 * @CORS
+	 * @NoCSRFRequired
+	 */
+	public function nameFaceOfOther(int $faceId, ?string $name = null): JSONResponse {
+		if (!$this->settingsService->getUserEnabled($this->userId))
+			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
+
+		$result = $this->sharedFacesService->nameFaceOfOther($this->userId, $faceId, $name);
+		$status = $result['status'];
+		unset($result['status']);
+
+		return new JSONResponse($result, $status);
+	}
+
+	/**
+	 * The names other accounts gave to the faces of a cluster of the user,
+	 * on the photos both have: proposals for a cluster nobody named yet.
+	 *
+	 * @NoAdminRequired
+	 * @CORS
+	 * @NoCSRFRequired
+	 */
+	public function suggestNamesForCluster(int $clusterId): JSONResponse {
+		if (!$this->settingsService->getUserEnabled($this->userId))
+			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
+
+		try {
+			// Throws if the cluster is not one of this user.
+			$this->clusterMapper->find($this->userId, $clusterId);
+		} catch (\Exception $e) {
+			return new JSONResponse([], Http::STATUS_NOT_FOUND);
+		}
+
+		$suggestions = $this->sharedFacesService->suggestNamesForClusters($this->userId,
+			$this->settingsService->getCurrentFaceModel(), [$clusterId]);
+
+		return new JSONResponse(['suggestions' => $suggestions[$clusterId] ?? []], Http::STATUS_OK);
+	}
+
+	/**
 	 * The faces of a request, all of them the user's, or the answer that
 	 * refuses the request: the faces come from the client, and have to be
 	 * checked before anything is written.
@@ -729,13 +782,23 @@ $this->clusterMapper  = $clusterMapper;
 	 * draw them, and to send with a new marking. It costs reading the file,
 	 * so it is only found out when asked for.
 	 *
+	 * A face nobody named yet carries a suggestion when another account named
+	 * the face at the same place of the same photo: a proposal, that is never
+	 * applied by itself.
+	 *
+	 * With $withOthers the faces the other accounts have on the photo come
+	 * along, account by account, and whether the user may correct them:
+	 * that is for the account they belong to to allow. analyzed says whether
+	 * the photo is one the user has faces of their own on at all, which a
+	 * photo shared with them is only when they asked for that.
+	 *
 	 * @NoAdminRequired
 	 * @CORS
 	 * @NoCSRFRequired
 	 *
 	 * @return JSONResponse
 	 */
-	public function getFacesForFile(int $fileId, bool $withImage = false): JSONResponse {
+	public function getFacesForFile(int $fileId, bool $withImage = false, bool $withOthers = false): JSONResponse {
 		if (!$this->settingsService->getUserEnabled($this->userId))
 			return new JSONResponse([], Http::STATUS_PRECONDITION_FAILED);
 
@@ -759,10 +822,24 @@ $this->clusterMapper  = $clusterMapper;
 		$names = $this->clusterMapper->findPersonNames($this->userId, $clusterIds);
 		$ignored = $this->clusterMapper->findHiddenIds($this->userId, $clusterIds);
 
+		// What the other accounts have on the photo, if the user reaches it.
+		$node = $this->sharedFacesService->nodeOf($this->userId, $fileId);
+		$others = is_null($node) ? [] : $this->sharedFacesService->findFacesOfOthers($this->userId, $modelId, $fileId);
+
 		$resp = [];
+		$unnamed = [];
 		foreach ($faces as $face) {
-			$resp[] = $this->describeFace($face, $clusterSizes, $names, $ignored, $limits);
+			$described = $this->describeFace($face, $clusterSizes, $names, $ignored, $limits);
+			if (is_null($described['personName']) && !$described['ignored']) {
+				$unnamed[] = $face;
+			}
+			$resp[] = $described;
 		}
+		$suggestions = empty($others) ? [] : $this->sharedFacesService->suggestNamesForFaces($unnamed, $others);
+		foreach ($resp as &$described) {
+			$described['suggestion'] = $suggestions[(int) $described['id']] ?? null;
+		}
+		unset($described);
 
 		$image = $this->imageMapper->findFromFile($this->userId, $modelId, $fileId);
 
@@ -774,6 +851,21 @@ $this->clusterMapper  = $clusterMapper;
 		];
 		if ($withImage) {
 			$answer['image'] = $this->sizeOfFile($fileId);
+		}
+		if ($withOthers) {
+			$answer['analyzed'] = !is_null($node) && $this->fileService->isAllowedNode($node, $this->userId);
+			$answer['others'] = [];
+			foreach ($others as $userId => $theirs) {
+				$why = $this->sharedFacesService->whyNotEditable($this->userId, (string) $userId, $node);
+				$answer['others'][] = [
+					'user'     => (string) $userId,
+					'userName' => $this->sharedFacesService->displayNameOf((string) $userId),
+					'canEdit'  => is_null($why),
+					// 'not_allowed' or 'read_only'; null when it can be edited
+					'reason'   => $why,
+					'faces'    => $theirs,
+				];
+			}
 		}
 
 		return new JSONResponse($answer, Http::STATUS_OK);

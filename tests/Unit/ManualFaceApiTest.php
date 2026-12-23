@@ -111,6 +111,7 @@ class ManualFaceApiTest extends TestCase {
 			$this->manualRegionMapper,
 			$this->manualFaceService,
 			$this->fileService,
+			$this->createMock(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			self::USER
 		);
 	}

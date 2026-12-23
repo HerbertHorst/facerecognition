@@ -762,7 +762,7 @@ class WaitlistService {
 		if (!($file instanceof File)) {
 			return null;
 		}
-		if (!$this->fileService->isAllowedNode($file) || $this->fileService->isUnderNoDetection($file)) {
+		if (!$this->fileService->isAllowedNode($file, (string) $entry['user']) || $this->fileService->isUnderNoDetection($file)) {
 			return null;
 		}
 		return $file;

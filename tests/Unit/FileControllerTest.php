@@ -90,6 +90,7 @@ class FileControllerTest extends TestCase {
 			$fileService,
 			$settingsService,
 			$this->createMock(UrlService::class),
+			$this->createMock(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			self::USER
 		);
 	}

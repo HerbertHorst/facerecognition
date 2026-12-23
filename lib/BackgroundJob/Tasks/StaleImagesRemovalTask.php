@@ -173,7 +173,7 @@ class StaleImagesRemovalTask extends FaceRecognitionBackgroundTask {
 			$file = $this->fileService->getFileById($image->getFile(), $userId);
 
 			// Delete image doesn't exist anymore in filesystem or it is under .nomedia
-			if (($file === null) || (!$this->fileService->isAllowedNode($file)) ||
+			if (($file === null) || (!$this->fileService->isAllowedNode($file, $userId)) ||
 			    ($this->fileService->isUnderNoDetection($file))) {
 				$this->deleteImage($image, $userId, is_null($file) ? null : $file->getPath());
 				$imagesRemoved++;

@@ -228,6 +228,17 @@ return ['routes' =>
 		'url'  => '/xmp',
 		'verb' => 'PUT'
 	],
+	// The photos shared with the account, and its faces on the photos it shares
+	[
+		'name' => 'shared#status',
+		'url'  => '/shared',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'shared#set',
+		'url'  => '/shared',
+		'verb' => 'PUT'
+	],
 	[
 		'name' => 'settings#setUserValue',
 		'url' => '/setuservalue',
@@ -343,6 +354,18 @@ return ['routes' =>
 		'name' => 'Api#deleteRegions',
 		'url'  => '/api/2.0/regions/delete',
 		'verb' => 'POST'
+	],
+	// Say who a face of another account is, on a shared photo, when that account allows it
+	[
+		'name' => 'Api#nameFaceOfOther',
+		'url'  => '/api/2.0/shared/face/{faceId}/name',
+		'verb' => 'PUT'
+	],
+	// The names other accounts gave to the faces of a cluster
+	[
+		'name' => 'Api#suggestNamesForCluster',
+		'url'  => '/api/2.0/cluster/{clusterId}/suggestions',
+		'verb' => 'GET'
 	],
 	// Add a manually drawn face, attached to a named person cluster or left for the clustering
 	[
