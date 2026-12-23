@@ -389,6 +389,8 @@ OC.L10N.register(
     "Show the faces on the photo" : "Gesichter auf dem Foto anzeigen",
     "Named on shared photos:" : "Auf geteilten Fotos benannt:",
     "_{user} gave that name to %n face of this group._::_{user} gave that name to %n faces of this group._" : ["{user} hat %n Gesicht dieser Gruppe so benannt.","{user} hat %n Gesichter dieser Gruppe so benannt."],
-    "Unnamed person" : "Unbenannte Person"
+    "Unnamed person" : "Unbenannte Person",
+    "_Shown are the faces of the account of {users}, not your own._::_Shown are the faces of the accounts of {users}, not your own._" : ["Angezeigt werden die Gesichter aus dem Konto von {users}, nicht deine eigenen.","Angezeigt werden die Gesichter aus den Konten von {users}, nicht deine eigenen."],
+    "_This photo and its faces come from the account of {users}._::_This photo and its faces come from the accounts of {users}._" : ["Dieses Foto und seine Gesichter kommen aus dem Konto von {users}.","Dieses Foto und seine Gesichter kommen aus den Konten von {users}."]
 },
 "nplurals=2; plural=(n != 1);");

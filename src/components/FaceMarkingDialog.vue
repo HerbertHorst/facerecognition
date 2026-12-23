@@ -16,6 +16,8 @@
 				<header class="facerecognition-marking__header">
 					<h2 id="facerecognition-marking-title">
 						{{ t('facerecognition', 'Mark faces') }}
+						<!-- Whose the photo and the faces shown are, said once, for all of them -->
+						<span v-if="othersShown" class="facerecognition-marking__from">{{ fromAccount }}</span>
 					</h2>
 					<button type="button"
 						class="facerecognition-marking__close icon-close"
@@ -59,7 +61,7 @@
 						<p v-if="hint" class="facerecognition-marking__hint">
 							{{ hint }}
 						</p>
-						<p v-if="image && analyzed && !manualSearch" class="facerecognition-marking-note">
+						<p v-if="image && analyzed && !othersShown && !manualSearch" class="facerecognition-marking-note">
 							{{ t('facerecognition', 'A face you mark is saved with its name on this photo. It is not searched for in other photos, since the administrator has not enabled the search of marked areas.') }}
 						</p>
 
@@ -146,7 +148,7 @@
 </template>
 
 <script>
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 
 import AutocompleteInput from './AutocompleteInput.vue'
@@ -251,6 +253,20 @@ export default {
 			return this.others.length > 0 && (!this.analyzed || this.showOthers)
 		},
 
+		/** Whose the faces shown are, in a sentence. */
+		fromAccount() {
+			const users = this.others.map((other) => other.userName).join(', ')
+			return this.analyzed
+				? n('facerecognition',
+					'Shown are the faces of the account of {users}, not your own.',
+					'Shown are the faces of the accounts of {users}, not your own.',
+					this.others.length, { users })
+				: n('facerecognition',
+					'This photo and its faces come from the account of {users}.',
+					'This photo and its faces come from the accounts of {users}.',
+					this.others.length, { users })
+		},
+
 		/** The face of another account that is selected, with its account. */
 		selectedOther() {
 			if (this.selectedOtherId === null || !this.othersShown) {
@@ -284,16 +300,16 @@ export default {
 			if (!this.othersShown) {
 				return own
 			}
-			// On top of the own ones while they are asked for: a face both
-			// accounts have is at the same place, and only the one on top can
-			// be clicked.
+			// In place of the own ones while they are asked for: a face both
+			// accounts have is at the same place, and two boxes on it tell
+			// nothing.
 			const theirs = []
 			for (const other of this.others) {
 				for (const face of other.faces) {
 					theirs.push(stageOtherFaceOf(face, other, this.image, otherKey(face.id) === this.selectedOtherId))
 				}
 			}
-			return [...own, ...theirs]
+			return theirs
 		},
 
 		stageRegions() {
@@ -781,6 +797,14 @@ export default {
 
 .facerecognition-marking-swatch.origin-other {
 	border-color: #3498db;
+}
+
+.facerecognition-marking__from {
+	margin-inline-start: 12px;
+	padding: 2px 8px;
+	border-inline-start: 3px solid #3498db;
+	font-size: 0.85em;
+	font-weight: normal;
 }
 
 .facerecognition-marking__others {

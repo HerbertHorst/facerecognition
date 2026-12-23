@@ -225,7 +225,8 @@ export function stageOtherFaceOf(face, other, image, selected) {
 		rect: fractionsOf(face, image),
 		classes: ['origin-other', 'clustering-participating', { selected }],
 		title: t('facerecognition', '{name}, in the account of {user}', { name: face.personName || t('facerecognition', 'Unnamed person'), user: other.userName }),
-		label: `${name} · ${other.userName}`,
+		// Whose it is stands in the title of the dialog, once for all of them.
+		label: name,
 	}
 }
 

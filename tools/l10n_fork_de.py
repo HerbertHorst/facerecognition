@@ -568,6 +568,12 @@ STRINGS = {
 
     # Shared photos: managing them oneself, the names of the other account, letting it correct
     'Shared photos': ('Geteilte Fotos', 'Geteilte Fotos'),
+    ('Shown are the faces of the account of {users}, not your own.', 'Shown are the faces of the accounts of {users}, not your own.'): (
+        ('Angezeigt werden die Gesichter aus dem Konto von {users}, nicht deine eigenen.', 'Angezeigt werden die Gesichter aus den Konten von {users}, nicht deine eigenen.'),
+        ('Angezeigt werden die Gesichter aus dem Konto von {users}, nicht Ihre eigenen.', 'Angezeigt werden die Gesichter aus den Konten von {users}, nicht Ihre eigenen.')),
+    ('This photo and its faces come from the account of {users}.', 'This photo and its faces come from the accounts of {users}.'): (
+        ('Dieses Foto und seine Gesichter kommen aus dem Konto von {users}.', 'Dieses Foto und seine Gesichter kommen aus den Konten von {users}.'),
+        ('Dieses Foto und seine Gesichter kommen aus dem Konto von {users}.', 'Dieses Foto und seine Gesichter kommen aus den Konten von {users}.')),
     'Unnamed person': ('Unbenannte Person', 'Unbenannte Person'),
     'On a photo another account shares with you, you see the persons of that account, and cannot change them. Here you choose whether that stays so.': (
         'Auf einem Foto, das ein anderes Konto mit dir teilt, siehst du die Personen dieses Kontos und kannst sie nicht ändern. Hier legst du fest, ob das so bleibt.',
