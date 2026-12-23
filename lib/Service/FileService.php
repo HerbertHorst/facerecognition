@@ -84,11 +84,17 @@ class FileService {
 
 	/**
 	 * Get root user folder
+	 *
+	 * The user asked for comes first, and the one of the session, or of the
+	 * last setupFS(), only stands in when none is given: the background job
+	 * goes from account to account, and a shared photo is another file in
+	 * each of them.
+	 *
 	 * @param string $userId
 	 * @return Folder
 	 */
 	public function getUserFolder($userId = null): Folder {
-		return $this->rootFolder->getUserFolder($this->userId ?? $userId);
+		return $this->rootFolder->getUserFolder($userId ?? $this->userId);
 	}
 
 	/**
@@ -98,7 +104,7 @@ class FileService {
 	 * @return Node | null
 	 */
 	public function getFileById(int $fileId, $userId = null): ?Node {
-		$files = $this->rootFolder->getUserFolder($this->userId ?? $userId)->getById($fileId);
+		$files = $this->rootFolder->getUserFolder($userId ?? $this->userId)->getById($fileId);
 		if (count($files) === 0) {
 			return null;
 		}
@@ -113,7 +119,7 @@ class FileService {
 	 * @return Node | null
 	 */
 	public function getFileByPath($fullpath, $userId = null): ?Node {
-		$file = $this->rootFolder->getUserFolder($this->userId ?? $userId)->get($fullpath);
+		$file = $this->rootFolder->getUserFolder($userId ?? $this->userId)->get($fullpath);
 		return $file;
 	}
 
