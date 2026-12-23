@@ -34,7 +34,11 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 use OCA\FaceRecognition\Helper\CommandLock;
 
+use OCA\FaceRecognition\Service\BackupService;
 use OCA\FaceRecognition\Service\FaceManagementService;
+use OCA\FaceRecognition\Service\ModelTransferService;
+use OCA\FaceRecognition\Service\RegroupService;
+use OCA\FaceRecognition\Service\SettingsService;
 
 class ResetCommand extends Command {
 
@@ -53,6 +57,15 @@ class ResetCommand extends Command {
 	/** @var  QuestionHelper */
 	protected $questionHelper;
 
+	/** @var BackupService */
+	protected $backupService;
+
+	/** @var SettingsService */
+	protected $settingsService;
+
+	/** @var ModelTransferService */
+	protected $modelTransfer;
+
 	/**
 	 * @param FaceManagementService $faceManagementService
 	 * @param IUserManager $userManager
@@ -60,8 +73,16 @@ class ResetCommand extends Command {
 	 */
 	public function __construct(FaceManagementService $faceManagementService,
 	                            IUserManager          $userManager,
-	                            QuestionHelper        $questionHelper) {
+	                            QuestionHelper        $questionHelper,
+	                            BackupService         $backupService,
+	                            SettingsService       $settingsService,
+	                            ModelTransferService  $modelTransfer) {
 		parent::__construct();
+
+		$this->modelTransfer         = $modelTransfer;
+
+		$this->backupService         = $backupService;
+		$this->settingsService       = $settingsService;
 
 		$this->faceManagementService = $faceManagementService;
 		$this->userManager           = $userManager;
@@ -95,7 +116,15 @@ class ResetCommand extends Command {
 				'model',
 				null,
 				InputOption::VALUE_NONE,
-				'Reset current model.',
+				'Reset current model, or the one given with --model_id.',
+				null
+			)
+			->addOption(
+				'model_id',
+				null,
+				InputOption::VALUE_REQUIRED,
+				'With --model: the model to delete the data of, if not the current one. ' .
+				'Deleting the previous model carries its names over to the current one first, for every account that is still due.',
 				null
 			)
 			->addOption(
@@ -109,7 +138,25 @@ class ResetCommand extends Command {
 				'clustering',
 				null,
 				InputOption::VALUE_NONE,
-				'Just reset the clustering.',
+				'Group the faces again. What stays is set with --keep.',
+				null
+			)
+			->addOption(
+				'keep',
+				null,
+				InputOption::VALUE_REQUIRED,
+				'With --clustering: what stays. ' .
+				'"named" keeps every name and groups only the faces nobody named or hid again, on the next run of face:background_job. ' .
+				'"manual" keeps only what was set face by face, and groups everything else of the current model again. ' .
+				'"none" deletes every name, assignment and marked face in every model; the faces the analysis found stay and are grouped again.',
+				RegroupService::KEEP_NAMED
+			)
+			->addOption(
+				'backup',
+				null,
+				InputOption::VALUE_NONE,
+				'Before --all, --model or --clustering, write a backup of the decisions of each account into its files ' .
+				'(folder "' . BackupService::FOLDER . '"), unless the last backup holds them already.',
 				null
 			)
 			->addOption(
@@ -145,6 +192,39 @@ class ResetCommand extends Command {
 			}
 		}
 
+		$keep = $input->getOption('keep');
+		if (!RegroupService::isScope($keep)) {
+			$output->writeln('--keep must be one of: ' . implode(', ', RegroupService::SCOPES));
+			return 1;
+		}
+		if ($input->hasParameterOption('--keep') && !$input->getOption('clustering')) {
+			$output->writeln('--keep only goes with --clustering');
+			return 1;
+		}
+
+		$modelId = $input->getOption('model_id');
+		if (!is_null($modelId)) {
+			if (!$input->getOption('model')) {
+				$output->writeln('--model_id only goes with --model');
+				return 1;
+			}
+			if (!ctype_digit((string) $modelId)) {
+				$output->writeln('--model_id takes the number of a model');
+				return 1;
+			}
+			$modelId = (int) $modelId;
+			if ($modelId === $this->settingsService->getCurrentFaceModel()) {
+				// The current model, as without --model_id.
+				$modelId = null;
+			}
+		}
+
+		$backup = (bool) $input->getOption('backup');
+		if ($backup && !($input->getOption('all') || $input->getOption('model') || $input->getOption('clustering'))) {
+			$output->writeln('--backup only goes with --all, --model or --clustering');
+			return 1;
+		}
+
 		// Get lock to avoid potential errors.
 		//
 		$lock = CommandLock::Lock('face:reset');
@@ -157,7 +237,7 @@ class ResetCommand extends Command {
 		//
 		$ret = 0;
 		if ($input->getOption('all')) {
-			if ($this->confirmate()) {
+			if ($this->confirmate($this->describeLoss($user, 'all')) && $this->backupFirst($backup, $user)) {
 				$this->resetAll($user);
 				$output->writeln('Reset successfully done');
 			} else {
@@ -165,8 +245,20 @@ class ResetCommand extends Command {
 				$ret = 1;
 			}
 		}
+		else if ($input->getOption('model') && !is_null($modelId)) {
+			if ($this->confirmate($this->describeOtherModel($user, $modelId))) {
+				$carried = $this->modelTransfer->deleteModel($modelId, is_null($user) ? null : $user->getUID());
+				if ($carried > 0) {
+					$output->writeln(sprintf('The names of %d account(s) were carried over to the current model first.', $carried));
+				}
+				$output->writeln('Reset model successfully done');
+			} else {
+				$output->writeln('Aborted');
+				$ret = 1;
+			}
+		}
 		else if ($input->getOption('model')) {
-			if ($this->confirmate()) {
+			if ($this->confirmate($this->describeLoss($user, 'model')) && $this->backupFirst($backup, $user)) {
 				$this->resetModel($user);
 				$output->writeln('Reset model successfully done');
 			} else {
@@ -184,9 +276,11 @@ class ResetCommand extends Command {
 			}
 		}
 		else if ($input->getOption('clustering')) {
-			if ($this->confirmate()) {
-				$this->resetClusters($user);
-				$output->writeln('Reset clustering done');
+			if ($this->confirmate($this->describeLoss($user, 'clustering', $keep), $keep === RegroupService::KEEP_NAMED) && $this->backupFirst($backup, $user)) {
+				$this->faceManagementService->resetClusters($user, $keep);
+				$output->writeln($keep === RegroupService::KEEP_NAMED
+					? 'Done. The next run of face:background_job groups the faces again.'
+					: 'Reset clustering done. The next run of face:background_job groups the faces again.');
 			} else {
 				$output->writeln('Aborted');
 				$ret = 1;
@@ -213,16 +307,87 @@ class ResetCommand extends Command {
 		return $ret;
 	}
 
-	private function confirmate() {
-		$question = new ConfirmationQuestion('Warning: This command is not reversible. Do you want to continue? [y/N]', false);
+	/**
+	 * Writes the backup of each account the reset touches, when asked to.
+	 * A backup that fails stops the reset.
+	 */
+	private function backupFirst(bool $backup, ?\OCP\IUser $user): bool {
+		if (!$backup) {
+			return true;
+		}
+		$userIds = [];
+		if (!is_null($user)) {
+			$userIds[] = $user->getUID();
+		} else {
+			$this->userManager->callForSeenUsers(function (\OCP\IUser $seen) use (&$userIds) {
+				if ($this->settingsService->getUserEnabled($seen->getUID())) {
+					$userIds[] = $seen->getUID();
+				}
+			});
+		}
+		foreach ($userIds as $userId) {
+			try {
+				$result = $this->backupService->backupIfChanged($userId, BackupService::KIND_SAFETY);
+			} catch (\Exception $e) {
+				$this->output->writeln(sprintf('Cannot write the backup of %s: %s. Nothing was reset.', $userId, $e->getMessage()));
+				return false;
+			}
+			$this->output->writeln($result['written']
+				? sprintf('Backup of %s: %d decision(s) written to "%s".', $userId, $result['entries'], $result['path'])
+				: sprintf('Backup of %s is up to date: "%s".', $userId, $result['path']));
+		}
+		return true;
+	}
+
+	private function confirmate(?string $what = null, bool $reversible = false) {
+		if (!is_null($what)) {
+			$this->output->writeln($what);
+		}
+		$question = new ConfirmationQuestion(($reversible ? '' : 'Warning: This command is not reversible. ') . 'Do you want to continue? [y/N]', false);
 		return $this->questionHelper->ask($this->input, $this->output, $question);
 	}
 
 	/**
-	 * @param \OCP\IUser|null $user
+	 * What the reset deletes, in numbers, for the question before it.
+	 *
+	 * @param string $what 'clustering', 'model' or 'all'
 	 */
-	private function resetClusters(?\OCP\IUser $user): void {
-		$this->faceManagementService->resetClusters($user);
+	private function describeLoss(?\OCP\IUser $user, string $what, string $keep = RegroupService::KEEP_NAMED): string {
+		$cost = $this->faceManagementService->describeReset($user, $what, $keep);
+		$where = is_null($user) ? sprintf('in %d account(s)', $cost['accounts']) : 'of ' . $user->getUID();
+
+		if ($what === 'clustering' && $keep === RegroupService::KEEP_NAMED) {
+			return sprintf('All %d person(s) %s keep their names. Only the faces nobody named or hid are grouped again.',
+				$cost['persons'], $where);
+		}
+		if ($what === 'clustering' && $keep === RegroupService::KEEP_MANUAL) {
+			return sprintf('%d of %d person(s) %s lose their names. What was set face by face stays (%d face(s)).',
+				$cost['personsLost'], $cost['persons'], $where, $cost['manualFaces']);
+		}
+		if ($what === 'clustering') {
+			return sprintf('All %d person(s) %s lose their names, and every assignment and marked face is deleted, %d of them set by hand.',
+				$cost['persons'], $where, $cost['manualFaces']);
+		}
+		if ($what === 'model') {
+			return sprintf('All the analysis data of the current model %s is deleted. %d of %d person(s) lose their names.',
+				$where, $cost['personsLost'], $cost['persons']);
+		}
+		return sprintf('All the analysis data %s is deleted, with all %d person(s) and %d face(s) set by hand.',
+			$where, $cost['persons'], $cost['manualFaces']);
+	}
+
+	/**
+	 * What deleting a model that is not the current one costs: nothing the
+	 * user sees, when it is the previous model, as its names are carried over.
+	 */
+	private function describeOtherModel(?\OCP\IUser $user, int $modelId): string {
+		$where = is_null($user) ? 'of every account' : 'of ' . $user->getUID();
+		if ($modelId === $this->settingsService->getPreviousFaceModel()) {
+			return sprintf('All the analysis data of the previous model %d %s is deleted. Its names are carried over to the current model first, where that was not done yet: they wait there for the photos to be analyzed.',
+				$modelId, $where);
+		}
+		return sprintf('All the analysis data of model %d %s is deleted, with the names given in that model. The current model keeps its own.',
+			$modelId, $where);
 	}
 
 	/**

@@ -296,7 +296,8 @@ $this->clusterMapper  = $clusterMapper;
 
 		$modelId = $this->settingsService->getCurrentFaceModel();
 
-		$clusters = $this->clustersOfName($personName);
+		// Hidden clusters too: this is what shows a hidden person again.
+		$clusters = $this->clustersOfName($personName, false);
 		if (empty($clusters))
 			return new JSONResponse([], Http::STATUS_NOT_FOUND);
 
@@ -307,13 +308,12 @@ $this->clusterMapper  = $clusterMapper;
 			}
 		}
 
-		// Hiding a cluster also forgets who it was, so the person can be left
-		// without clusters and stop being a person.
+		// Hiding keeps the name on the clusters, so showing them again
+		// brings the person back as it was.
 		if (!is_null($visible)) {
 			foreach ($clusters as $cluster) {
 				$this->clusterMapper->setVisibility($cluster->getId(), (bool) $visible);
 			}
-			$this->personMapper->deleteOrphaned($this->userId);
 		}
 
 		// FIXME: What should response?
@@ -702,14 +702,14 @@ $this->clusterMapper  = $clusterMapper;
 	 *
 	 * @return \OCA\FaceRecognition\Db\Cluster[]
 	 */
-	private function clustersOfName(string $name): array {
+	private function clustersOfName(string $name, bool $visibleOnly = true): array {
 		$person = $this->personMapper->findByName($this->userId, $name);
 		if (is_null($person)) {
 			return [];
 		}
 
 		return $this->clusterMapper->findByPerson($this->userId,
-			$this->settingsService->getCurrentFaceModel(), $person->getId());
+			$this->settingsService->getCurrentFaceModel(), $person->getId(), $visibleOnly);
 	}
 
 	/**
@@ -824,7 +824,9 @@ $this->clusterMapper  = $clusterMapper;
 			'width'          => (int) $face->getWidth(),
 			'height'         => (int) $face->getHeight(),
 			'cluster'        => $cluster,
-			'personName'     => is_null($cluster) ? null : ($names[(int) $cluster] ?? null),
+			// A hidden cluster keeps its person, to give the name back when it
+			// is shown again, but while hidden the face is nobody's.
+			'personName'     => (is_null($cluster) || $ignored) ? null : ($names[(int) $cluster] ?? null),
 			'confidence'     => (float) $face->getConfidence(),
 			'manualState'    => $state,
 			'boxAdjusted'    => (bool) $face->getBoxAdjusted(),

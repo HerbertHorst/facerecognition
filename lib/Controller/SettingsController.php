@@ -24,6 +24,9 @@
 namespace OCA\FaceRecognition\Controller;
 
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
 use OCP\IUserManager;
@@ -37,6 +40,8 @@ use OCA\FaceRecognition\Helper\MemoryLimits;
 use OCA\FaceRecognition\Model\IModel;
 use OCA\FaceRecognition\Model\ModelManager;
 
+use OCA\FaceRecognition\Service\FaceManagementService;
+use OCA\FaceRecognition\Service\RegroupService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 class SettingsController extends Controller {
@@ -53,6 +58,12 @@ class SettingsController extends Controller {
 	/** @var IUserManager */
 	private $userManager;
 
+	/** @var RegroupService */
+	private $regroupService;
+
+	/** @var FaceManagementService */
+	private $faceManagementService;
+
 	/** @var string */
 	private $userId;
 
@@ -67,6 +78,8 @@ class SettingsController extends Controller {
 	                             SettingsService $settingsService,
 	                             IL10N           $l10n,
 	                             IUserManager    $userManager,
+	                             RegroupService  $regroupService,
+	                             FaceManagementService $faceManagementService,
 	                             $userId)
 	{
 		parent::__construct($appName, $request);
@@ -76,6 +89,8 @@ class SettingsController extends Controller {
 		$this->settingsService = $settingsService;
 		$this->l10n            = $l10n;
 		$this->userManager     = $userManager;
+		$this->regroupService  = $regroupService;
+		$this->faceManagementService = $faceManagementService;
 		$this->userId          = $userId;
 	}
 
@@ -90,11 +105,17 @@ class SettingsController extends Controller {
 
 		switch ($type) {
 			case SettingsService::USER_ENABLED_KEY:
-				$enabled = ($value === 'true');
-				$this->settingsService->setUserEnabled($enabled);
-				if ($enabled) {
-					$this->settingsService->setUserFullScanDone(false);
+				// Switching the analysis off deletes every name and marking
+				// of the account, so it asks for the password: that is
+				// disableAnalysis(). This only switches it on.
+				if ($value !== 'true') {
+					return new JSONResponse([
+						'status' => self::STATE_ERROR,
+						'value' => $value,
+					], Http::STATUS_BAD_REQUEST);
 				}
+				$this->settingsService->setUserEnabled(true);
+				$this->settingsService->setUserFullScanDone(false);
 				break;
 			default:
 				$status = self::STATE_ERROR;
@@ -185,15 +206,11 @@ class SettingsController extends Controller {
 				break;
 			case SettingsService::SENSITIVITY_KEY:
 				$this->settingsService->setSensitivity($value);
-				$this->userManager->callForSeenUsers(function(IUser $user) {
-					$this->settingsService->setNeedRecreateClusters(true, $user->getUID());
-				});
+				$this->scheduleRegroupKeepingNames();
 				break;
 			case SettingsService::MINIMUM_CONFIDENCE_KEY:
 				$this->settingsService->setMinimumConfidence($value);
-				$this->userManager->callForSeenUsers(function(IUser $user) {
-					$this->settingsService->setNeedRecreateClusters(true, $user->getUID());
-				});
+				$this->scheduleRegroupKeepingNames();
 				break;
 			case SettingsService::MINIMUM_FACES_IN_CLUSTER_KEY:
 				$this->settingsService->setMinimumFacesInCluster($value);
@@ -254,6 +271,39 @@ class SettingsController extends Controller {
 		];
 
 		return new JSONResponse($result);
+	}
+
+	/**
+	 * Switches the analysis off for the account. The background job then
+	 * deletes everything it found there, names and markings included, which
+	 * is why this asks for the password.
+	 */
+	#[NoAdminRequired]
+	#[PasswordConfirmationRequired]
+	public function disableAnalysis(): JSONResponse {
+		$this->settingsService->setUserEnabled(false);
+		return new JSONResponse(['status' => self::STATE_SUCCESS]);
+	}
+
+	/**
+	 * Analyzes again, with the current settings, every photo that was already
+	 * analyzed, in every account. The names stay: a face found again keeps its
+	 * cluster, and a face with a decision that is not found again stays.
+	 */
+	public function reanalyze(): JSONResponse {
+		$this->faceManagementService->resetRefined();
+		return new JSONResponse(['status' => self::STATE_SUCCESS]);
+	}
+
+	/**
+	 * A change of a setting of the clustering groups the faces nobody named
+	 * again, in every account, on the next run. What the user decided stays.
+	 * An account whose owner wants more than that asks for it on its own.
+	 */
+	private function scheduleRegroupKeepingNames(): void {
+		$this->userManager->callForSeenUsers(function(IUser $user) {
+			$this->regroupService->scheduleRegroup($user->getUID(), RegroupService::KEEP_NAMED);
+		});
 	}
 
 	/**

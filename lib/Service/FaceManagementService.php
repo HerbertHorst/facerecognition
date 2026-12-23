@@ -31,7 +31,11 @@ use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ClusterMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
+use OCA\FaceRecognition\Db\WaitlistMapper;
+use OCA\FaceRecognition\Db\XmpMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
+use OCA\FaceRecognition\Service\RegroupService;
 use OCA\FaceRecognition\Service\SettingsService;
 
 /**
@@ -63,19 +67,39 @@ class FaceManagementService {
 	/** @var SettingsService */
 	private $settingsService;
 
+	/** @var RegroupService */
+	private $regroupService;
+
+	/** @var WaitlistMapper */
+	private $waitlistMapper;
+
+	/** @var ImportMapper */
+	private $importMapper;
+
+	/** @var XmpMapper */
+	private $xmpMapper;
+
 	public function __construct(IUserManager    $userManager,
 	                            FaceMapper      $faceMapper,
 	                            ImageMapper     $imageMapper,
 	                            ClusterMapper   $clusterMapper,
 	                            PersonMapper    $personMapper,
-	                            SettingsService $settingsService)
+	                            SettingsService $settingsService,
+	                            RegroupService  $regroupService,
+	                            WaitlistMapper  $waitlistMapper,
+	                            ImportMapper    $importMapper,
+	                            XmpMapper       $xmpMapper)
 	{
+		$this->waitlistMapper  = $waitlistMapper;
+		$this->importMapper    = $importMapper;
+		$this->xmpMapper       = $xmpMapper;
 		$this->userManager     = $userManager;
 		$this->faceMapper      = $faceMapper;
 		$this->imageMapper     = $imageMapper;
 		$this->clusterMapper   = $clusterMapper;
 		$this->personMapper    = $personMapper;
 		$this->settingsService = $settingsService;
+		$this->regroupService  = $regroupService;
 	}
 
 	/**
@@ -127,6 +151,19 @@ class FaceManagementService {
 	}
 
 	/**
+	 * Deletes all data of an account that is deleted, the record of what
+	 * was written into the photos too: the photos are gone with it.
+	 *
+	 * @param string $userId
+	 *
+	 * @return void
+	 */
+	public function deleteUser(string $userId): void {
+		$this->resetAllForUser($userId);
+		$this->xmpMapper->deleteUser($userId);
+	}
+
+	/**
 	 * Deletes all faces, images and persons found for a given user.
 	 *
 	 * @param string $user ID of user to execute resetting for
@@ -134,6 +171,17 @@ class FaceManagementService {
 	 * @return void
 	 */
 	public function resetAllForUser(string $userId): void {
+		// Everything goes, the waitlist with it: that is what --all, switching
+		// the analysis off and deleting the account mean.
+		$this->waitlistMapper->deleteUser($userId);
+		$this->importMapper->deleteUser($userId);
+		// What was written into the photos stays there: it is the user's
+		// now, and the app no longer knows it wrote it. Unless the user
+		// asked to take it out: that needs no analysis, and the job still
+		// does it.
+		if ($this->settingsService->getUserXmp($userId) !== SettingsService::XMP_REMOVE) {
+			$this->xmpMapper->deleteUser($userId);
+		}
 		$this->faceMapper->deleteUserFaces($userId);
 		$this->clusterMapper->deleteUserClusters($userId);
 		$this->personMapper->deleteUserPersons($userId);
@@ -195,18 +243,60 @@ class FaceManagementService {
 	}
 
 	/**
-	 * Eliminate all faces relations with person.
-	 * If no user is given, resetting is executed for all users.
+	 * Groups the faces again, keeping what the scope keeps, see RegroupService.
+	 * If no user is given, it is done for all users.
+	 *
+	 * Keeping the names waits for the next run of the background job, which
+	 * groups the faces right after taking them out of their clusters. The
+	 * scopes that delete names do it now, because that is what was confirmed.
 	 *
 	 * @param IUser|null $user Optional user to execute resetting for
-	 *
-	 * @return void
+	 * @param string $scope One of RegroupService::SCOPES
 	 */
-	public function resetClusters(?IUser $user = null): void {
-		$eligible_users = $this->getEligiblesUserId($user);
-		foreach($eligible_users as $user) {
-			$this->resetClustersForUser($user);
+	public function resetClusters(?IUser $user = null, string $scope = RegroupService::KEEP_NAMED): void {
+		foreach ($this->getEligiblesUserId($user) as $userId) {
+			if ($scope === RegroupService::KEEP_NAMED) {
+				$this->regroupService->scheduleRegroup($userId, $scope);
+			} else {
+				$this->regroupService->regroup($userId, $scope);
+			}
 		}
+	}
+
+	/**
+	 * What a reset would cost, summed over the given user or all users, for
+	 * the question asked before it.
+	 *
+	 * @param string $what 'clustering', 'model' or 'all'
+	 * @param string $scope For 'clustering', one of RegroupService::SCOPES
+	 *
+	 * @return array{accounts: int, persons: int, personsLost: int, manualFaces: int}
+	 */
+	public function describeReset(?IUser $user, string $what, string $scope = RegroupService::KEEP_NAMED): array {
+		$modelId = $this->settingsService->getCurrentFaceModel();
+		$total = ['accounts' => 0, 'persons' => 0, 'personsLost' => 0, 'manualFaces' => 0];
+		foreach ($this->getEligiblesUserId($user) as $userId) {
+			$persons = $this->personMapper->countAllPersons($userId);
+			switch ($what) {
+				case 'clustering':
+					$lost = $this->regroupService->describe($userId, $scope)['personsLost'];
+					break;
+				case 'model':
+					$lost = $this->personMapper->countPersonsLostWithModel($userId, $modelId);
+					break;
+				default:
+					$lost = $persons;
+					break;
+			}
+			$manual = $this->faceMapper->countManualFacesOfUser($userId);
+			if ($persons > 0 || $manual > 0) {
+				$total['accounts']++;
+			}
+			$total['persons'] += $persons;
+			$total['personsLost'] += $lost;
+			$total['manualFaces'] += $manual;
+		}
+		return $total;
 	}
 
 	/**

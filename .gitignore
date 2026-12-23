@@ -5,3 +5,4 @@ node_modules
 clover.xml
 translationtool.phar
 translationfiles
+.phpunit.result.cache

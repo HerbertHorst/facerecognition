@@ -34,6 +34,7 @@ use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
 use OCA\FaceRecognition\Db\ManualRegionMapper;
 use OCA\FaceRecognition\Db\PersonMapper;
+use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\ManualFaceService;
@@ -273,6 +274,7 @@ class AnalysisTakesOverManualFaceTest extends ManualFaceIntegrationTestCase {
 			$this->container->query(ClusterLinkService::class),
 			$this->container->query(SettingsService::class),
 			$this->urlService(),
+			$this->container->query(ImportMapper::class),
 			$this->user->getUID());
 	}
 

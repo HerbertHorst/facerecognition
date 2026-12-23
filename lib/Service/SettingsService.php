@@ -142,6 +142,42 @@ class SettingsService {
 	const STALE_IMAGES_LAST_CHECKED_KEY = 'stale_images_last_checked';
 	const DEFAULT_STALE_IMAGES_LAST_CHECKED = '0';
 
+	/** Whether the decisions of the user are backed up every night, when they changed */
+	const USER_AUTO_BACKUP_KEY = 'auto_backup';
+
+	/** What the last backup held, without its date, to tell whether anything changed since */
+	const USER_BACKUP_HASH_KEY = 'backup_hash';
+
+	/** Where the last backup was written, in the files of the user */
+	const USER_BACKUP_PATH_KEY = 'backup_path';
+
+	/** When the last backup was written */
+	const USER_BACKUP_TIME_KEY = 'backup_time';
+
+	/** When the waitlist of the user was last looked through whole */
+	const USER_WAITLIST_CHECKED_KEY = 'waitlist_checked';
+
+	/** The model that was the current one before the last switch */
+	const PREVIOUS_MODEL_KEY = 'previous_model';
+
+	/** How many times the model was switched: the decisions are carried over once a switch */
+	const MODEL_SWITCH_KEY = 'model_switch';
+
+	/** The switch whose decisions were carried over into the current model for the user */
+	const USER_MODEL_TRANSFER_KEY = 'model_transfer';
+
+	/**
+	 * Whether and where the names are written into the photos of the user as
+	 * XMP: off, sidecar or embedded; remove takes out what was written and
+	 * turns it off then.
+	 */
+	const USER_XMP_KEY = 'xmp';
+	const XMP_OFF = 'off';
+	const XMP_SIDECAR = 'sidecar';
+	const XMP_EMBEDDED = 'embedded';
+	const XMP_REMOVE = 'remove';
+	const XMP_MODES = [self::XMP_OFF, self::XMP_SIDECAR, self::XMP_EMBEDDED, self::XMP_REMOVE];
+
 	/** Define if for some reason need remove old images */
 	const STALE_IMAGES_REMOVAL_NEEDED_KEY = 'stale_images_removal_needed';
 	const DEFAULT_STALE_IMAGES_REMOVAL_NEEDED = 'false';
@@ -337,18 +373,82 @@ class SettingsService {
 	}
 
 	/**
+	 * The regrouping the next run of the clustering has to do for the user, as
+	 * one of the RegroupService::KEEP_* scopes, or null if there is none.
+	 *
+	 * Before the scopes existed this was a flag that meant "rebuild every
+	 * cluster and forget every name". A flag still set from then is read as
+	 * the scope that keeps the names: what it was set for was a change of the
+	 * settings, and that no longer costs the names.
+	 *
 	 * @param null|string $userId
 	 */
-	public function getNeedRecreateClusters (?string $userId = null): bool {
-		$needRecreate = $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, self::DEFAULT_USER_RECREATE_CLUSTERS);
-		return ($needRecreate === 'true');
+	public function getRegroupScope (?string $userId = null): ?string {
+		$value = $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, self::DEFAULT_USER_RECREATE_CLUSTERS);
+		if ($value === 'true') {
+			return RegroupService::KEEP_NAMED;
+		}
+		return RegroupService::isScope($value) ? $value : null;
 	}
 
 	/**
+	 * @param null|string $scope One of the RegroupService::KEEP_* scopes, or null for none
 	 * @param null|string $userId
 	 */
-	public function setNeedRecreateClusters (bool $needRecreate, ?string $userId = null): void {
-		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, $needRecreate ? "true" : "false");
+	public function setRegroupScope (?string $scope, ?string $userId = null): void {
+		if (!is_null($scope) && !RegroupService::isScope($scope)) {
+			throw new \InvalidArgumentException('Unknown scope: ' . $scope);
+		}
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_RECREATE_CLUSTERS_KEY, $scope ?? self::DEFAULT_USER_RECREATE_CLUSTERS);
+	}
+
+	public function getUserAutoBackup(?string $userId = null): bool {
+		return $this->config->getUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, 'false') === 'true';
+	}
+
+	public function setUserAutoBackup(bool $enabled, ?string $userId = null): void {
+		$this->config->setUserValue($userId ?? $this->userId, Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, $enabled ? 'true' : 'false');
+	}
+
+	/**
+	 * What is known of the last backup of the user: what it held, where it
+	 * was written and when.
+	 *
+	 * @return array{hash: string, path: string, time: int}|null
+	 */
+	public function getLastBackup(string $userId): ?array {
+		$path = $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_PATH_KEY, '');
+		if ($path === '') {
+			return null;
+		}
+		return [
+			'hash' => $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_HASH_KEY, ''),
+			'path' => $path,
+			'time' => (int) $this->config->getUserValue($userId, Application::APP_NAME, self::USER_BACKUP_TIME_KEY, '0'),
+		];
+	}
+
+	public function setLastBackup(string $userId, string $hash, string $path, int $time): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_HASH_KEY, $hash);
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_PATH_KEY, $path);
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_BACKUP_TIME_KEY, (string) $time);
+	}
+
+	public function getWaitlistChecked(string $userId): int {
+		return (int) $this->config->getUserValue($userId, Application::APP_NAME, self::USER_WAITLIST_CHECKED_KEY, '0');
+	}
+
+	public function setWaitlistChecked(string $userId, int $time): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_WAITLIST_CHECKED_KEY, (string) $time);
+	}
+
+	/**
+	 * The users who asked for a backup every night.
+	 *
+	 * @return string[]
+	 */
+	public function getUsersWithAutoBackup(): array {
+		return $this->config->getUsersForUserValue(Application::APP_NAME, self::USER_AUTO_BACKUP_KEY, 'true');
 	}
 
 	// Private function used only on tests
@@ -377,6 +477,60 @@ class SettingsService {
 
 	public function setCurrentFaceModel(int $model): void {
 		$this->config->setAppValue(Application::APP_NAME, self::CURRENT_MODEL_KEY, strval($model));
+	}
+
+	/**
+	 * The model that was the current one before the last switch, -1 when
+	 * the model was never switched.
+	 */
+	public function getPreviousFaceModel(): int {
+		return intval($this->config->getAppValue(Application::APP_NAME, self::PREVIOUS_MODEL_KEY, strval(self::FALLBACK_CURRENT_MODEL)));
+	}
+
+	public function setPreviousFaceModel(int $model): void {
+		$this->config->setAppValue(Application::APP_NAME, self::PREVIOUS_MODEL_KEY, strval($model));
+	}
+
+	public function getModelSwitch(): int {
+		return intval($this->config->getAppValue(Application::APP_NAME, self::MODEL_SWITCH_KEY, '0'));
+	}
+
+	public function setModelSwitch(int $switch): void {
+		$this->config->setAppValue(Application::APP_NAME, self::MODEL_SWITCH_KEY, strval($switch));
+	}
+
+	public function getUserModelTransfer(string $userId): string {
+		return $this->config->getUserValue($userId, Application::APP_NAME, self::USER_MODEL_TRANSFER_KEY, '');
+	}
+
+	public function setUserModelTransfer(string $userId, string $switch): void {
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_MODEL_TRANSFER_KEY, $switch);
+	}
+
+	public function getUserXmp(string $userId): string {
+		$mode = $this->config->getUserValue($userId, Application::APP_NAME, self::USER_XMP_KEY, self::XMP_OFF);
+		return in_array($mode, self::XMP_MODES, true) ? $mode : self::XMP_OFF;
+	}
+
+	public function setUserXmp(string $userId, string $mode): void {
+		if (!in_array($mode, self::XMP_MODES, true)) {
+			throw new \InvalidArgumentException('Unknown XMP mode: ' . $mode);
+		}
+		$this->config->setUserValue($userId, Application::APP_NAME, self::USER_XMP_KEY, $mode);
+	}
+
+	/**
+	 * The users who have the names written into their photos, or what was
+	 * written taken out again.
+	 *
+	 * @return string[]
+	 */
+	public function getXmpUsers(): array {
+		$users = [];
+		foreach ([self::XMP_SIDECAR, self::XMP_EMBEDDED, self::XMP_REMOVE] as $mode) {
+			$users = array_merge($users, $this->config->getUsersForUserValue(Application::APP_NAME, self::USER_XMP_KEY, $mode));
+		}
+		return $users;
 	}
 
 	public function getAnalysisImageArea(): int {

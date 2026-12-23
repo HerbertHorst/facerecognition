@@ -125,6 +125,109 @@ return ['routes' =>
 	 * Settings
 	 */
 	// User settings
+	/*
+	 * Grouping the faces of the own account again
+	 */
+	[
+		'name' => 'regroup#describe',
+		'url'  => '/regroup',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'regroup#regroupKeepingNames',
+		'url'  => '/regroup/named',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'regroup#regroupLosingNames',
+		'url'  => '/regroup/{scope}',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'settings#disableAnalysis',
+		'url'  => '/disable',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'settings#reanalyze',
+		'url'  => '/reanalyze',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'model_transfer#status',
+		'url'  => '/model-transfer',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'model_transfer#deletePrevious',
+		'url'  => '/model-transfer/delete-previous',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#status',
+		'url'  => '/backup',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'backup#setAutoBackup',
+		'url'  => '/backup/auto',
+		'verb' => 'PUT'
+	],
+	[
+		'name' => 'backup#export',
+		'url'  => '/backup/export',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#safety',
+		'url'  => '/backup/safety',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#preview',
+		'url'  => '/import/preview',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#import',
+		'url'  => '/import',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#waitlist',
+		'url'  => '/waitlist',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'backup#accept',
+		'url'  => '/waitlist/{id}/accept',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#acceptAll',
+		'url'  => '/waitlist/accept-all',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#discard',
+		'url'  => '/waitlist/discard',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'backup#old',
+		'url'  => '/waitlist/old',
+		'verb' => 'POST'
+	],
+	[
+		'name' => 'xmp#status',
+		'url'  => '/xmp',
+		'verb' => 'GET'
+	],
+	[
+		'name' => 'xmp#setMode',
+		'url'  => '/xmp',
+		'verb' => 'PUT'
+	],
 	[
 		'name' => 'settings#setUserValue',
 		'url' => '/setuservalue',

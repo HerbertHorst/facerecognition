@@ -39,6 +39,7 @@ use OCP\IUserSession;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\WaitlistService;
 use OCA\FaceRecognition\Db\FaceMapper;
 use OCA\FaceRecognition\Db\Image;
 use OCA\FaceRecognition\Db\ImageMapper;
@@ -69,13 +70,17 @@ class PostDeleteListener implements IEventListener {
 	/** @var FileService */
 	private $fileService;
 
+	/** @var WaitlistService */
+	private $waitlistService;
+
 	public function __construct(LoggerInterface       $logger,
 	                            IUserSession          $userSession,
 	                            FaceMapper            $faceMapper,
 	                            ImageMapper           $imageMapper,
 	                            ClusterMapper         $clusterMapper,
 	                            SettingsService       $settingsService,
-	                            FileService           $fileService)
+	                            FileService           $fileService,
+	                            WaitlistService       $waitlistService)
 	{
 		$this->logger                = $logger;
 		$this->userSession           = $userSession;
@@ -84,6 +89,7 @@ class PostDeleteListener implements IEventListener {
 		$this->clusterMapper         = $clusterMapper;
 		$this->settingsService       = $settingsService;
 		$this->fileService           = $fileService;
+		$this->waitlistService       = $waitlistService;
 	}
 
 
@@ -171,6 +177,15 @@ class PostDeleteListener implements IEventListener {
 			// Note that the clusters of these faces are not invalidated: the
 			// clustering does not rebuild them, so removing the faces is the
 			// whole of it, and any cluster left without faces is deleted below.
+
+			// What the user decided about these faces is kept on the
+			// waitlist: a photo that comes back from the trash, or is put
+			// back, gets it back.
+			try {
+				$this->waitlistService->rememberImage($owner, $imageId, null, PostWriteListener::relativePath($owner, $node->getPath()));
+			} catch (\Exception $e) {
+				$this->logger->error('Cannot keep the decisions of the deleted image ' . $imageId . ': ' . $e->getMessage());
+			}
 
 			// Fetch all faces to be deleted before deleting them, and then delete them
 			$facesToRemove = $this->faceMapper->findByImage($imageId);

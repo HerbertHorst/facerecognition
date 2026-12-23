@@ -142,6 +142,7 @@ class Imaginary {
 
 		return [
 			'type'   => $type,
+			'orientation' => (int) ($info['orientation'] ?? 0),
 			'autorotate' => $autorotate,
 			// Rotates the size, since it is important and Imaginary do not do that.
 			'width'  => $autorotate ? $info['height'] : $info['width'],

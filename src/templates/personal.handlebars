@@ -101,6 +101,12 @@
 			<button id="show-ignored-clusters" type="button" class="primary">{{reviewIgnoredMsg}}</button>
 		{{/if}}
 	</div>
+	{{#if transferMsg}}
+		<div class="fr-transfer-note" role="status">
+			<p class="fr-transfer-title">{{transferMsg}}</p>
+			<p class="settings-hint">{{transferHint}}</p>
+		</div>
+	{{/if}}
 	<div class="persons-previews">
 		{{#each persons}}
 			<div class="person-box" data-id="{{name}}">
@@ -112,6 +118,14 @@
 			</div>
 		{{/each}}
 	</div>
+	{{#if enabled}}
+		<div class="fr-manage">
+			<h3>{{manageTitle}}</h3>
+			<p class="settings-hint">{{manageHint}}</p>
+			<button id="regroup-persons" type="button">{{regroupLabel}}</button>
+			<button id="delete-all-persons" type="button" class="error">{{deleteAllLabel}}</button>
+		</div>
+	{{/if}}
 {{else if loaded}}
 	<h2>
 		{{appName}}
@@ -135,6 +149,14 @@
 		{{emptyHint}}
 		</p>
 	</div>
+	{{#if enabled}}
+		<div class="fr-manage">
+			<h3>{{manageTitle}}</h3>
+			<p class="settings-hint">{{manageHint}}</p>
+			<button id="regroup-persons" type="button">{{regroupLabel}}</button>
+			<button id="delete-all-persons" type="button" class="error">{{deleteAllLabel}}</button>
+		</div>
+	{{/if}}
 {{else}}
 	<h2>
 		{{appName}}

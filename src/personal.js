@@ -1,4 +1,18 @@
-import { showError, showInfo, showWarning } from '@nextcloud/dialogs';
+import { showError, showInfo, showSuccess, showWarning } from '@nextcloud/dialogs';
+
+import {
+    KEEP_MANUAL,
+    KEEP_NAMED,
+    KEEP_NONE,
+    autoBackupIsOn,
+    chooseRegroup,
+    confirmDeleteAll,
+    confirmDisable,
+    confirmPassword,
+    writeSafetyBackup,
+} from './settingsDialogs.js';
+import { CHANGED, NAMES_CHANGED, mountBackupSection } from './backupSection.js';
+import { mountXmpSection, xmpNamesStay } from './xmpSection.js';
 
 (function (OC, window) {
 'use strict';
@@ -61,6 +75,20 @@ function postForm(url, data) {
         }
         return response.json();
     });
+}
+
+/**
+ * Writes the backup the user asked for before names are deleted. False, and
+ * nothing may be deleted, when it could not be written.
+ */
+async function safetyBackup() {
+    try {
+        await writeSafetyBackup((url) => requestJson(url, 'POST'));
+        return true;
+    } catch (e) {
+        showError(t('facerecognition', 'The backup could not be written. Nothing was changed.'));
+        return false;
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -269,6 +297,7 @@ function View(persons) {
     this._enabled = OCP.InitialState.loadState('facerecognition', 'user-enabled');
     this._hasUnamed = OCP.InitialState.loadState('facerecognition', 'has-unamed');
     this._hasHidden = OCP.InitialState.loadState('facerecognition', 'has-hidden');
+    this._transfer = OCP.InitialState.loadState('facerecognition', 'model-transfer', null);
     this._persons = persons;
     this._observer = lozad('.lozad');
 }
@@ -284,10 +313,11 @@ View.prototype = {
     },
     setEnabledUser: function (enabled) {
         const self = this;
-        postForm(OC.generateUrl('apps/facerecognition/setuservalue'), {
-            type: 'enabled',
-            value: enabled,
-        }).then(function () {
+        // Switching it off deletes everything, and goes through the password.
+        const request = enabled
+            ? postForm(OC.generateUrl('apps/facerecognition/setuservalue'), { type: 'enabled', value: true })
+            : requestJson(OC.generateUrl('apps/facerecognition/disable'), 'POST');
+        return request.then(function () {
             if (enabled) {
                 showInfo(t('facerecognition', 'The analysis is enabled, please be patient, you will soon see your friends here.'));
             } else {
@@ -295,9 +325,76 @@ View.prototype = {
             }
             self._enabled = enabled;
             self.reload();
+            document.dispatchEvent(new CustomEvent(CHANGED));
         }).catch(function () {
             showError(t('facerecognition', 'There was an error trying to change the analysis state'));
+            self.renderContent();
         });
+    },
+    /**
+     * Groups the persons of the account again, keeping what the user picks.
+     * Only the own account: the administrator has occ for every account.
+     */
+    regroupDialog: async function () {
+        const self = this;
+        let cost;
+        try {
+            cost = await getJson(OC.generateUrl('apps/facerecognition/regroup'));
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to group your persons again'));
+            return;
+        }
+        const answer = await chooseRegroup(cost, {
+            scopes: [KEEP_NAMED, KEEP_MANUAL],
+            forAllAccounts: false,
+            backup: await autoBackupIsOn(getJson),
+        });
+        if (answer === null) return;
+        const scope = answer.scope;
+        if (scope !== KEEP_NAMED && !(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+        if (answer.backup && !(await safetyBackup())) return;
+        try {
+            await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + scope), 'POST');
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to group your persons again'));
+            return;
+        }
+        if (scope === KEEP_NAMED) {
+            showSuccess(t('facerecognition', 'The unnamed faces are grouped again on the next run of the background job. All the names stay.'));
+        } else {
+            showSuccess(t('facerecognition', 'Only what you set by hand kept its name. The faces are grouped again on the next run of the background job.'));
+            self.reload();
+            document.dispatchEvent(new CustomEvent(CHANGED));
+        }
+    },
+    deleteAllDialog: async function () {
+        const self = this;
+        let cost;
+        try {
+            cost = await getJson(OC.generateUrl('apps/facerecognition/regroup'));
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to delete your persons'));
+            return;
+        }
+        const answer = await confirmDeleteAll(cost, { backup: await autoBackupIsOn(getJson) });
+        if (answer === null) return;
+        if (!(await confirmPassword())) {
+            showInfo(t('facerecognition', 'Nothing was changed.'));
+            return;
+        }
+        if (answer.backup && !(await safetyBackup())) return;
+        try {
+            await requestJson(OC.generateUrl('apps/facerecognition/regroup/' + KEEP_NONE), 'POST');
+        } catch (e) {
+            showError(t('facerecognition', 'There was an error trying to delete your persons'));
+            return;
+        }
+        showSuccess(t('facerecognition', 'All persons were deleted. The faces are grouped again on the next run of the background job.'));
+        self.reload();
+        document.dispatchEvent(new CustomEvent(CHANGED));
     },
     renameUnassignedClusterDialog: function () {
         const self = this;
@@ -311,6 +408,7 @@ View.prototype = {
             }
             return;
         }
+        const hint = cluster.hint ? { person: cluster.hint.person, faces: cluster.hint.faces, rest: cluster.count } : undefined;
         window.FrDialogs.assignName(cluster.faces, function (result, name) {
             if (result === true) {
                 if (name !== null) {
@@ -335,7 +433,7 @@ View.prototype = {
                     self.reload();
                 }
             }
-        });
+        }, hint);
     },
     renameIgnoredClusterDialog: function () {
         const self = this;
@@ -349,7 +447,7 @@ View.prototype = {
             }
             return;
         }
-        window.FrDialogs.assignIgnored(cluster.faces, function (result, name) {
+        window.FrDialogs.assignIgnored(cluster.faces, cluster.name || null, function (result, name) {
             if (result === true) {
                 if (name !== null) {
                     if (name.length > 0) {
@@ -402,8 +500,33 @@ View.prototype = {
             context.persons = this._persons.getPersons();
             context.reviewPeopleMsg = t('facerecognition', 'Review people found');
             context.reviewIgnoredMsg = t('facerecognition', 'Review ignored people');
+            context.manageTitle = t('facerecognition', 'Groups and names');
+            context.manageHint = t('facerecognition', 'Group the faces of your account again, or start over. Both only change your own account.');
+            context.regroupLabel = t('facerecognition', 'Group the persons again …');
+            context.deleteAllLabel = t('facerecognition', 'Delete all persons and assignments');
             context.emptyMsg = t('facerecognition', 'Your friends have not been recognized yet');
             context.emptyHint = t('facerecognition', 'Please, be patient');
+            if (this._hasHidden) {
+                // Hiding keeps the names: they are not gone, only hidden.
+                context.emptyMsg = t('facerecognition', 'All your persons are hidden');
+                context.emptyHint = t('facerecognition', 'They keep their names. You can show them again under "Review ignored people".');
+            }
+            if (this._transfer) {
+                // After a switch of the model the names come along photo by
+                // photo: an empty or short list is not all there is.
+                const title = t('facerecognition', 'The names from the previous model are being carried over');
+                const hint = t('facerecognition', '{analyzed} of {total} photos are analyzed with the new model. The names come along photo by photo.', {
+                    analyzed: this._transfer.analyzed,
+                    total: this._transfer.total,
+                });
+                if (context.persons.length === 0) {
+                    context.emptyMsg = title;
+                    context.emptyHint = hint;
+                } else {
+                    context.transferMsg = title;
+                    context.transferHint = hint;
+                }
+            }
         }
 
         const person = this._persons.getActivePerson();
@@ -444,24 +567,37 @@ View.prototype = {
 
         const enableEl = $('#enableFacerecognition', root);
         if (enableEl) {
-            enableEl.addEventListener('click', function () {
+            enableEl.addEventListener('click', async function () {
                 const enabled = this.checked;
-                if (enabled === false) {
-                    OC.dialogs.confirm(
-                        t('facerecognition', 'You will lose all the information analyzed, and if you re-enable it, you will start from scratch.'),
-                        t('facerecognition', 'Do you want to deactivate the grouping by faces?'),
-                        function (result) {
-                            if (result === true) {
-                                self.setEnabledUser(false);
-                            } else {
-                                enableEl.checked = true;
-                            }
-                        },
-                        true
-                    );
-                } else {
+                if (enabled) {
                     self.setEnabledUser(true);
+                    return;
                 }
+                // Stays on until the user confirmed, with their password.
+                enableEl.checked = true;
+                const answer = await confirmDisable({ backup: await autoBackupIsOn(getJson), xmp: await xmpNamesStay() });
+                if (answer === null) return;
+                if (!(await confirmPassword())) {
+                    showInfo(t('facerecognition', 'Nothing was changed.'));
+                    return;
+                }
+                if (answer.backup && !(await safetyBackup())) return;
+                enableEl.checked = false;
+                self.setEnabledUser(false);
+            });
+        }
+
+        const regroup = $('#regroup-persons', root);
+        if (regroup) {
+            regroup.addEventListener('click', function () {
+                self.regroupDialog();
+            });
+        }
+
+        const deleteAll = $('#delete-all-persons', root);
+        if (deleteAll) {
+            deleteAll.addEventListener('click', function () {
+                self.deleteAllDialog();
             });
         }
 
@@ -556,6 +692,7 @@ View.prototype = {
                 window.FrDialogs.hide([person], function (result) {
                     if (result === true) {
                         self._persons.setVisibility(person.name, false).then(function () {
+                            self._hasHidden = true;
                             self._persons.unsetActive();
                             self.reload();
                         }).catch(function () {
@@ -589,6 +726,7 @@ View.prototype = {
                 window.FrDialogs.hide([person.faces[0]], function (result) {
                     if (result === true) {
                         self._persons.setClusterVisibility(id, false).then(function () {
+                            self._hasHidden = true;
                             self.renderContent();
                         }).catch(function () {
                             showError(t('facerecognition', 'An error occurred while hiding this group of faces'));
@@ -718,6 +856,21 @@ Handlebars.registerHelper('suggestionsTitleFmt', function (name) {
  */
 const persons = new Persons(OC.generateUrl('/apps/facerecognition'));
 const view = new View(persons);
+
+const backupContainer = document.getElementById('fr-backup');
+if (backupContainer) {
+    mountBackupSection(backupContainer);
+}
+const xmpContainer = document.getElementById('fr-xmp');
+if (xmpContainer) {
+    mountXmpSection(xmpContainer);
+}
+// What the backup section applied shows in the persons.
+document.addEventListener(NAMES_CHANGED, function () {
+    if (persons.getActivePerson() === undefined) {
+        view.reload();
+    }
+});
 
 const personName = getPersonNameUrl();
 if (personName !== undefined) {

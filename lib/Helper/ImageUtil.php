@@ -109,14 +109,18 @@ class ImageUtil {
 	 * @param bool $fixOrientation whether to rotate it according to the EXIF data
 	 * @param int|null $maxArea area to downscale the image to when it cannot be
 	 *                          decoded with GD, or null to keep it whole
+	 * @param array|null $layout set to how the picture lies, see ImageMeta::layout()
 	 * @return int[]|null width and height of the source image, or null when it
 	 *                    cannot be decoded
 	 */
-	public static function loadInto(Image $image, string $path, bool $fixOrientation = true, ?int $maxArea = null): ?array {
+	public static function loadInto(Image $image, string $path, bool $fixOrientation = true, ?int $maxArea = null, ?array &$layout = null): ?array {
 		if ($image->loadFromFile($path) !== false && $image->valid()) {
+			// GD only knows the orientation of a JPEG, and turns all of them.
+			$orientation = $image->getOrientation();
 			if ($fixOrientation) {
 				$image->fixOrientation();
 			}
+			$layout = ImageMeta::layout($orientation, $fixOrientation);
 			// GD decodes the file whole, so what is loaded is the source size.
 			return [$image->width(), $image->height()];
 		}
@@ -131,6 +135,7 @@ class ImageUtil {
 		if ($decoded === null) {
 			return null;
 		}
+		$layout = $decoded['layout'];
 
 		// The image is already oriented by the backend that decoded it, and the
 		// PNG blob carries no EXIF data, so there is nothing left to fix here.
@@ -154,9 +159,9 @@ class ImageUtil {
 	 * @param bool $fixOrientation whether to rotate it according to the EXIF data
 	 * @param int|null $maxArea area to downscale the image to, or null to keep
 	 *                          it whole
-	 * @return array{data: string, width: int, height: int}|null the PNG data and
-	 *         the size it had before the downscale, or null when the service
-	 *         cannot decode the image
+	 * @return array{data: string, width: int, height: int, layout: array}|null the
+	 *         PNG data, the size it had before the downscale and how it lies, or
+	 *         null when the service cannot decode the image
 	 */
 	private static function decodeWithImaginary(Imaginary $imaginary, string $path, bool $fixOrientation, ?int $maxArea): ?array {
 		try {
@@ -195,6 +200,7 @@ class ImageUtil {
 				'data'   => $data,
 				'width'  => $width,
 				'height' => $height,
+				'layout' => ImageMeta::layout($info['orientation'], $fixOrientation && $info['autorotate'], $info['type'] === 'heif'),
 			];
 		} catch (\Exception $e) {
 			return null;
@@ -211,9 +217,10 @@ class ImageUtil {
 	 *                          it whole
 	 * @param bool $hasImaginary whether the Imaginary service is configured, and
 	 *                           can therefore take the images this one leaves
-	 * @return array{data: string, width: int, height: int}|null the PNG data and
-	 *         the size it had before the downscale, or null when it cannot be
-	 *         decoded, or when Imaginary has to decode it instead
+	 * @return array{data: string, width: int, height: int, layout: array}|null the
+	 *         PNG data, the size it had before the downscale and how it lies, or
+	 *         null when it cannot be decoded, or when Imaginary has to decode it
+	 *         instead
 	 */
 	private static function decodeWithImagick(string $path, bool $fixOrientation, ?int $maxArea, bool $hasImaginary = false): ?array {
 		if (!extension_loaded('imagick')) {
@@ -236,6 +243,7 @@ class ImageUtil {
 			// are left to the service. Imagick reports no orientation at all
 			// for HEIC or AVIF, so those never take this exit.
 			$orientation = $imagick->getImageOrientation();
+			$selfOriented = in_array(strtoupper((string) $imagick->getImageFormat()), ['HEIC', 'HEIF', 'AVIF'], true);
 			if ($hasImaginary && $fixOrientation && ($orientation > 1) && ($orientation <= 4)) {
 				return null;
 			}
@@ -265,6 +273,9 @@ class ImageUtil {
 				'data'   => $imagick->getImageBlob(),
 				'width'  => $width,
 				'height' => $height,
+				// Imagick reports no orientation for a HEIC or an AVIF: their
+				// container says how they lie, and the decoder applies it.
+				'layout' => ImageMeta::layout($orientation, $fixOrientation, $selfOriented),
 			];
 		} catch (\Exception $e) {
 			return null;
