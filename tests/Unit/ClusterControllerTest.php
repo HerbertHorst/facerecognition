@@ -80,6 +80,7 @@ class ClusterControllerTest extends TestCase {
 			$this->createMock(SettingsService::class),
 			$this->createMock(UrlService::class),
 			$this->createMock(ImportMapper::class),
+			$this->createMock(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			self::USER
 		);
 
@@ -96,7 +97,8 @@ class ClusterControllerTest extends TestCase {
 		return new ClusterController('facerecognition', $this->createMock(IRequest::class),
 			$this->faceMapper, $this->imageMapper, $clusterMapper, $this->personMapper,
 			$this->createMock(ClusterLinkService::class), $this->createMock(SettingsService::class),
-			$this->createMock(UrlService::class), $this->createMock(ImportMapper::class), self::USER);
+			$this->createMock(UrlService::class), $this->createMock(ImportMapper::class),
+			$this->createMock(\OCA\FaceRecognition\Service\SharedFacesService::class), self::USER);
 	}
 
 	private function makeCluster(int $id, ?int $personId): Cluster {

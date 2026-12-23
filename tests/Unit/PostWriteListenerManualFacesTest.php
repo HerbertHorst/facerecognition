@@ -93,7 +93,8 @@ class PostWriteListenerManualFacesTest extends TestCase {
 
 		$this->listener = new PostWriteListener($this->createMock(LoggerInterface::class), $userManager,
 			$this->createMock(IUserSession::class), $this->faceMapper, $this->imageMapper,
-			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService, $this->xmpMapper);
+			$this->clusterMapper, $settingsService, $fileService, $this->waitlistService, $this->xmpMapper,
+			$this->createMock(\OCA\FaceRecognition\Service\SharedFilesService::class));
 	}
 
 	protected function tearDown(): void {

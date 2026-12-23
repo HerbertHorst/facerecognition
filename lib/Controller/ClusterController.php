@@ -49,6 +49,7 @@ use OCA\FaceRecognition\Db\ImportMapper;
 
 use OCA\FaceRecognition\Service\ClusterLinkService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\SharedFacesService;
 use OCA\FaceRecognition\Service\UrlService;
 
 
@@ -78,6 +79,9 @@ class ClusterController extends Controller {
 	/** @var ImportMapper */
 	private $importMapper;
 
+	/** @var SharedFacesService */
+	private $sharedFacesService;
+
 	/** @var string */
 	private $userId;
 
@@ -91,6 +95,7 @@ class ClusterController extends Controller {
 	                            SettingsService    $settingsService,
 	                            UrlService         $urlService,
 	                            ImportMapper       $importMapper,
+	                            SharedFacesService $sharedFacesService,
 	                            $UserId)
 	{
 		parent::__construct($AppName, $request);
@@ -103,6 +108,7 @@ class ClusterController extends Controller {
 		$this->settingsService    = $settingsService;
 		$this->urlService         = $urlService;
 		$this->importMapper       = $importMapper;
+		$this->sharedFacesService = $sharedFacesService;
 		$this->userId             = $UserId;
 	}
 
@@ -208,6 +214,11 @@ class ClusterController extends Controller {
 		$hints = $this->importMapper->findHints($this->userId, array_map(function (Cluster $cluster): int {
 			return (int) $cluster->getId();
 		}, $clusters));
+		// The names other accounts gave to the same faces, on the photos both
+		// have: proposals, like the hint.
+		$suggestions = $this->sharedFacesService->suggestNamesForClusters($this->userId, $modelId, array_map(function (Cluster $cluster): int {
+			return (int) $cluster->getId();
+		}, $clusters));
 		foreach ($clusters as $cluster) {
 			$clusterSize = $this->clusterMapper->countClusterFaces($cluster->getId());
 			$hint = $hints[(int) $cluster->getId()] ?? null;
@@ -235,6 +246,7 @@ class ClusterController extends Controller {
 			$entry['id'] = $cluster->getId();
 			$entry['faces'] = $faces;
 			$entry['hint'] = $hint;
+			$entry['suggestions'] = $suggestions[(int) $cluster->getId()] ?? [];
 			$resp['clusters'][] = $entry;
 		}
 

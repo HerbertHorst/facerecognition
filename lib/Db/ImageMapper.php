@@ -60,6 +60,22 @@ class ImageMapper extends QBMapper {
 	}
 
 	/**
+	 * The image of that id, whoever it belongs to, with its user, file and
+	 * model. What is done with it afterwards has to ask whose it is.
+	 */
+	public function findById(int $imageId): ?Image {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'user', 'file', 'model', 'is_processed', 'is_refined', 'error')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($imageId, IQueryBuilder::PARAM_INT)));
+		try {
+			return $this->findEntity($qb);
+		} catch (DoesNotExistException $e) {
+			return null;
+		}
+	}
+
+	/**
 	 * The accounts that have an image of a file: a photo that is shared keeps
 	 * its file id in every account, and each of them that analyzes it has a
 	 * row of its own for it.

@@ -319,7 +319,7 @@ class ImageProcessingTask extends FaceRecognitionBackgroundTask {
 			return null;
 		}
 
-		if (!$this->fileService->isAllowedNode($file)) {
+		if (!$this->fileService->isAllowedNode($file, $image->getUser())) {
 			return null;
 		}
 

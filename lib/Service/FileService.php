@@ -181,6 +181,10 @@ class FileService {
 			}
 		} catch (StorageNotAvailableException $e) {
 			return false;
+		} catch (NotFoundException $e) {
+			// A folder that is not there, as the files of an account that
+			// never logged in, takes nothing out of the analysis.
+			return true;
 		}
 
 		return true;
@@ -244,12 +248,17 @@ class FileService {
 
 	/**
 	 * Returns if the Node is allowed based on preferences.
+	 *
+	 * A photo shared with an account is taken when the administrator asked
+	 * for that for everybody, or the account for itself. So it matters whose
+	 * photo is asked about: the given user, or else the one of the session or
+	 * of the last setupFS().
 	 */
-	public function isAllowedNode(Node $node): bool {
+	public function isAllowedNode(Node $node, ?string $userId = null): bool {
 		if ($this->isUserFile($node)) {
 			return true;
 		} else if ($this->isSharedFile($node)) {
-			return $this->settingsService->getHandleSharedFiles();
+			return $this->settingsService->getHandleSharedFilesFor($userId ?? $this->userId);
 		} else if ($this->isExternalFile($node)) {
 			return $this->settingsService->getHandleExternalFiles();
 		} else if ($this->isGroupFile($node)) {
@@ -301,14 +310,14 @@ class FileService {
 	 * @param Folder $folder Folder to get images from
 	 * @return array List of all images and folders to continue recursive crawling
 	 */
-	public function getPicturesFromFolder(Folder $folder, $results = array()) {
+	public function getPicturesFromFolder(Folder $folder, $results = array(), ?string $userId = null) {
 		$nodes = $folder->getDirectoryListing();
 		foreach ($nodes as $node) {
-			if (!$this->isAllowedNode($node)) {
+			if (!$this->isAllowedNode($node, $userId)) {
 				continue;
 			}
 			if ($node instanceof Folder && $this->getDescendantDetection($node)) {
-				$results = $this->getPicturesFromFolder($node, $results);
+				$results = $this->getPicturesFromFolder($node, $results, $userId);
 			}
 			else if ($node instanceof File) {
 				if ($this->settingsService->isAllowedMimetype($node->getMimeType())) {

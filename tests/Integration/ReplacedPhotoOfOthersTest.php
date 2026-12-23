@@ -139,7 +139,7 @@ class ReplacedPhotoOfOthersTest extends ManualFaceIntegrationTestCase {
 		$this->assertSame([], $this->waitlistOf($this->other));
 	}
 
-	public function testAPhotoBackFromTheTrashIsThePictureItWasForTheOtherAccount(): void {
+	public function testAPhotoBackFromTheTrashIsBackForTheOtherAccountWithItsDecisions(): void {
 		$fileId = $this->sharedPhotoNamedByBoth();
 		$trashbin = new \OCA\Files_Trashbin\AppInfo\Application();
 		$trashbin->boot(new \OC\AppFramework\Bootstrap\BootContext(
@@ -154,10 +154,13 @@ class ReplacedPhotoOfOthersTest extends ManualFaceIntegrationTestCase {
 			\OC\Files\Filesystem::getLoader()->removeStorageWrapper('oc_trashbin');
 		}
 
+		// The photo was gone for the other account as it was for its owner,
+		// and it is back for both: it is an image of the account again, and
+		// who it said the face is waits to be applied when it is analyzed.
 		$image = $this->imageOf($this->other, $fileId);
-		$this->assertTrue($image->getIsProcessed(), 'Not analyzed again');
-		$this->assertCount(1, $this->faceIdsOf($image->getId()));
-		$this->assertSame([], $this->waitlistOf($this->other));
+		$this->assertNotNull($image, 'The photo is back for the other account');
+		$this->assertFalse($image->getIsProcessed());
+		$this->assertCount(1, $this->waitlistOf($this->other), 'Its decision is kept');
 	}
 
 	// --- Helpers ------------------------------------------------------------

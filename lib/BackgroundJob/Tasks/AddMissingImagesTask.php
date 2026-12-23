@@ -132,7 +132,7 @@ class AddMissingImagesTask extends FaceRecognitionBackgroundTask {
 	 */
 	private function parseUserFolder(string $userId, int $model, Folder $folder): int {
 		$insertedImages = 0;
-		$nodes = $this->fileService->getPicturesFromFolder($folder);
+		$nodes = $this->fileService->getPicturesFromFolder($folder, array(), $userId);
 		foreach ($nodes as $file) {
 			$this->logDebug('Found ' . $file->getPath());
 

@@ -117,7 +117,10 @@ class FaceController extends Controller {
 			return new JSONResponse([], Http::STATUS_NOT_FOUND);
 		}
 
-		$image = $this->imageMapper->find($this->userId, $face->getImage());
+		// The face may be one of another account, on a photo that is shared:
+		// what decides is whether the user reaches the photo, which is asked
+		// below. The thumb shows nothing the photo does not.
+		$image = $this->imageMapper->findById((int) $face->getImage());
 		if ($image === null) {
 			return new JSONResponse([], Http::STATUS_NOT_FOUND);
 		}

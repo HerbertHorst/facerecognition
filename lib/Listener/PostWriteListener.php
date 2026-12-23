@@ -41,6 +41,7 @@ use OCP\IUserSession;
 
 use OCA\FaceRecognition\Service\FileService;
 use OCA\FaceRecognition\Service\SettingsService;
+use OCA\FaceRecognition\Service\SharedFilesService;
 use OCA\FaceRecognition\Service\WaitlistService;
 use OCA\FaceRecognition\Service\XmpService;
 use OCA\FaceRecognition\Db\FaceMapper;
@@ -86,6 +87,9 @@ class PostWriteListener implements IEventListener {
 	/** @var WaitlistService */
 	private $waitlistService;
 
+	/** @var SharedFilesService */
+	private $sharedFiles;
+
 	public function __construct(LoggerInterface       $logger,
 	                            IUserManager          $userManager,
 	                            IUserSession          $userSession,
@@ -95,8 +99,10 @@ class PostWriteListener implements IEventListener {
 	                            SettingsService       $settingsService,
 	                            FileService           $fileService,
 	                            WaitlistService       $waitlistService,
-	                            XmpMapper             $xmpMapper)
+	                            XmpMapper             $xmpMapper,
+	                            SharedFilesService    $sharedFiles)
 	{
+		$this->sharedFiles           = $sharedFiles;
 		$this->logger                = $logger;
 		$this->userManager           = $userManager;
 		$this->userSession           = $userSession;
@@ -117,9 +123,9 @@ class PostWriteListener implements IEventListener {
 	 * A node restored from the trash bin is new to the app as well: deleting
 	 * it forgot its image, and moving it back writes nothing.
 	 *
-	 * The event tells it for the account that wrote. A photo that is shared,
-	 * or in a group folder, is the same file in the other accounts that
-	 * analyze it, and they are told here as well.
+	 * The event tells it for the account that wrote. A photo that is shared
+	 * is the same file in the other accounts that analyze it, and they are
+	 * told here as well.
 	 */
 	public function handle(Event $event): void {
 		$restored = is_a($event, self::NODE_RESTORED_EVENT);
@@ -313,23 +319,39 @@ class PostWriteListener implements IEventListener {
 
 	/**
 	 * What the write means for the accounts other than the one it happened
-	 * in that have an image of the file: a photo shared with them, or in a
-	 * group folder, is the same file for all of them, and what each of them
-	 * found on it is of the picture before. Each of them looks at it again,
-	 * with its names on the waitlist, as the account that wrote does.
-	 * Otherwise the analysis of the account that wrote would take over the
-	 * faces of the picture before from them, as the analysis of a photo
-	 * another account already analyzed.
+	 * in: the ones that have an image of the file, whose faces are of the
+	 * version before, and the ones the file is shared with, that analyze
+	 * the photos shared with them and do not know this one yet.
+	 *
+	 * @param string|null $handled the account already taken care of
 	 */
 	private function tellOthers(Node $node, bool $restored, ?string $handled): void {
-		if ($restored || !($node instanceof File)) {
-			// A photo back from the trash bin is the picture it was.
-			return;
-		}
 		if (preg_match('#^/[^/]+/files/#', (string) $node->getPath()) !== 1) {
-			// Not among the files of an account: a preview, a version.
+			// Not among the files of an account: a preview, a version, the
+			// trash bin.
 			return;
 		}
+		if ($node instanceof Folder) {
+			if ($restored) {
+				$this->sharedFiles->lookForNewPhotos($this->sharedFiles->recipientsOf($node, $handled));
+			}
+			return;
+		}
+		if (!($node instanceof File)) {
+			return;
+		}
+
+		$name = $node->getName();
+		if ($name === FileService::NOMEDIA_FILE || $name === FileService::NOIMAGE_FILE ||
+		    $name === FileService::FACERECOGNITION_SETTINGS_FILE) {
+			// It takes the photos next to it out of the analysis, or puts
+			// them back, in every account that reaches them.
+			$recipients = $this->sharedFiles->recipientsOf($node, $handled);
+			$this->sharedFiles->lookForGonePhotos($recipients);
+			$this->sharedFiles->lookForNewPhotos($recipients);
+			return;
+		}
+
 		if (!$this->settingsService->isAllowedMimetype((string) $node->getMimeType())) {
 			return;
 		}
@@ -339,12 +361,38 @@ class PostWriteListener implements IEventListener {
 		}
 
 		$fileId = (int) $node->getId();
-		foreach ($this->othersWithImage($fileId, $handled) as $userId => $imageId) {
+		$known = $this->othersWithImage($fileId, $handled);
+		// A photo back from the trash bin is the picture it was: what the
+		// accounts that still have it found on it holds.
+		foreach ($restored ? [] : $known as $userId => $imageId) {
 			if (!$this->settingsService->getUserEnabled($userId)) {
 				// Its data goes when the job sees the analysis is off.
 				continue;
 			}
 			$this->imageWritten($userId, $fileId, $modelId, null, false);
+		}
+
+		// Written by an account it is shared with, it is new to its owner
+		// as well, who has it as a file of their own.
+		$candidates = $this->sharedFiles->recipientsOf($node, $handled);
+		$owner = $node->getOwner();
+		if (!is_null($owner) && $owner->getUID() !== $handled &&
+		    $this->settingsService->getUserEnabled($owner->getUID())) {
+			$candidates[] = $owner->getUID();
+		}
+
+		foreach (array_unique($candidates) as $userId) {
+			if (isset($known[$userId])) {
+				continue;
+			}
+			// As that account reaches it: the folder it is in may be out
+			// of its analysis.
+			$theirs = $this->sharedFiles->nodeFor($userId, $fileId);
+			if (is_null($theirs) || !$this->fileService->isAllowedNode($theirs, $userId) ||
+			    $this->fileService->isUnderNoDetection($theirs)) {
+				continue;
+			}
+			$this->imageWritten($userId, $fileId, $modelId, null, true);
 		}
 	}
 

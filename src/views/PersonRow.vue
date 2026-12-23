@@ -35,7 +35,11 @@
 				<a :title='addNamePersonTitle' rel="noreferrer noopener" class="face-thumb" v-on:click="nameEdit($event)">
 					<img class='face-preview unknown-name' :src='person.thumb_url' width="48" height="48"/>
 				</a>
-				<a :title='addNamePersonTitle' rel="noreferrer noopener" class="face-name unknown-name" v-on:click="nameEdit($event)">
+				<a v-if="person.suggestion" :title='suggestionTitle' rel="noreferrer noopener" class="face-name suggested-name" v-on:click="takeSuggestion($event)">
+					<h5>{{ t('facerecognition', '{name}?', { name: person.suggestion.name }) }}</h5>
+					<span class="suggested-by">{{ t('facerecognition', 'as {user} says', { user: person.suggestion.userName }) }}</span>
+				</a>
+				<a v-else :title='addNamePersonTitle' rel="noreferrer noopener" class="face-name unknown-name" v-on:click="nameEdit($event)">
 					<h5>{{ addNamePersonTitle }}</h5>
 				</a>
 				<a :title='addNamePersonTitle' rel="noreferrer noopener" target="_blank" class="icon-action icon-rename" v-on:click="nameEdit($event)"/>
@@ -99,6 +103,9 @@ export default {
 		addNamePersonTitle() {
 			return t('facerecognition', 'Add name')
 		},
+		suggestionTitle() {
+			return t('facerecognition', '{user} named the face at this place of the photo. Click to give it that name in your account too.', { user: this.person.suggestion?.userName ?? '' })
+		},
 		wrongPersonTitle() {
 			return t('facerecognition', 'This person is not {name}', { name: this.person.name })
 		},
@@ -115,6 +122,24 @@ export default {
 			this.$nextTick(() => {
 				const ac = this.$refs.autocomplete
 				if (ac) ac.focus()
+			})
+		},
+
+		/** Gives the person the name another account proposes. */
+		takeSuggestion(event) {
+			if (event) {
+				event.preventDefault()
+				event.stopPropagation()
+			}
+			// Only this face: the other account named the face of this
+			// photo, and not the others of the group.
+			Axios.put(generateUrl('/apps/facerecognition/cluster/' + this.person.cluster_id), {
+				name: this.person.suggestion.name,
+				face_id: this.person.face_id,
+			}).then(() => {
+				emit('facerecognition:person:updated')
+			}).catch((error) => {
+				console.error('Error naming the face', error)
 			})
 		},
 
@@ -214,6 +239,19 @@ export default {
 
 .unknown-name {
 	opacity: .7;
+}
+
+.suggested-name {
+	cursor: pointer;
+}
+
+.suggested-name h5 {
+	font-style: italic;
+}
+
+.suggested-by {
+	font-size: 0.85em;
+	color: var(--color-text-maxcontrast);
 }
 
 .face-preview {

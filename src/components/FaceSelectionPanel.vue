@@ -16,6 +16,14 @@
 			</p>
 
 			<template v-if="canEditName">
+				<p v-if="suggestion" class="suggestion">
+					<button type="button"
+						:disabled="saving"
+						:title="t('facerecognition', '{user} named the face at this place of the photo. Click to give it that name in your account too.', { user: suggestion.userName })"
+						@click="takeSuggestion">
+						{{ t('facerecognition', '"{name}", as {user} says', { name: suggestion.name, user: suggestion.userName }) }}
+					</button>
+				</p>
 				<AutocompleteInput ref="name"
 					:value="editName"
 					:placeholder="t('facerecognition', 'Name')"
@@ -187,6 +195,11 @@ export default {
 			return this.editName.trim()
 		},
 
+		/** The name another account gave to this face, while it has none here. */
+		suggestion() {
+			return this.canEditName && !this.face.personName ? (this.face.suggestion ?? null) : null
+		},
+
 		canSaveName() {
 			return this.canEditName && !this.saving && this.target !== '' && this.target !== (this.face.personName ?? '')
 		},
@@ -238,6 +251,12 @@ export default {
 
 		ids() {
 			return this.faces.map((face) => face.id)
+		},
+
+		/** Gives the face the name another account proposes. */
+		takeSuggestion() {
+			this.editName = this.suggestion.name
+			this.saveName()
 		},
 
 		saveName() {
@@ -348,5 +367,10 @@ export default {
 
 .face-selection .state {
 	font-size: 0.9em;
+}
+
+.face-selection .suggestion button {
+	width: 100%;
+	text-align: start;
 }
 </style>

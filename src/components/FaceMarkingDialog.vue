@@ -16,6 +16,8 @@
 				<header class="facerecognition-marking__header">
 					<h2 id="facerecognition-marking-title">
 						{{ t('facerecognition', 'Mark faces') }}
+						<!-- Whose the photo and the faces shown are, said once, for all of them -->
+						<span v-if="othersShown" class="facerecognition-marking__from">{{ fromAccount }}</span>
 					</h2>
 					<button type="button"
 						class="facerecognition-marking__close icon-close"
@@ -52,15 +54,19 @@
 							{{ t('facerecognition', 'The size of this photo could not be read, so nothing can be marked on it.') }}
 						</p>
 
+						<p v-if="loaded && image && !analyzed" class="facerecognition-marking-note">
+							{{ t('facerecognition', 'This photo is shared with you, and its faces are managed by the account that shares it. To name and correct them yourself, switch on "Manage the faces on photos shared with me myself" in your personal settings.') }}
+						</p>
+
 						<p v-if="hint" class="facerecognition-marking__hint">
 							{{ hint }}
 						</p>
-						<p v-if="image && !manualSearch" class="facerecognition-marking-note">
+						<p v-if="image && analyzed && !othersShown && !manualSearch" class="facerecognition-marking-note">
 							{{ t('facerecognition', 'A face you mark is saved with its name on this photo. It is not searched for in other photos, since the administrator has not enabled the search of marked areas.') }}
 						</p>
 
 						<!-- A new marking -->
-						<div v-if="rect && !selectedFaces.length" class="facerecognition-marking__fields">
+						<div v-if="rect && !selectedFaces.length && !selectedOther" class="facerecognition-marking__fields">
 							<AutocompleteInput ref="name"
 								:value="name"
 								:placeholder="t('facerecognition', 'Name')"
@@ -103,6 +109,22 @@
 							@done="onChanged"
 							@cancel="selectedFaceIds = []" />
 
+						<!-- A face of another account -->
+						<OtherFacePanel v-if="selectedOther"
+							ref="otherPanel"
+							:face="selectedOther.face"
+							:other="selectedOther.other"
+							@done="onChanged"
+							@cancel="selectedOtherId = null" />
+
+						<p v-if="analyzed && others.length" class="facerecognition-marking__others">
+							<input id="facerecognition-show-others"
+								v-model="showOthers"
+								class="checkbox"
+								type="checkbox">
+							<label for="facerecognition-show-others">{{ t('facerecognition', 'Show the faces of other accounts') }}</label>
+						</p>
+
 						<FaceRegionList v-if="regions.length"
 							:regions="regions"
 							:manual-search="manualSearch"
@@ -116,6 +138,7 @@
 							<li><i class="facerecognition-marking-swatch clustering-pending" />{{ t('facerecognition', 'Waiting') }}</li>
 							<li><i class="facerecognition-marking-swatch clustering-excluded" />{{ t('facerecognition', 'Not used') }}</li>
 							<li><i class="facerecognition-marking-swatch ignored" />{{ t('facerecognition', 'Ignored') }}</li>
+							<li v-if="othersShown"><i class="facerecognition-marking-swatch origin-other" />{{ t('facerecognition', 'Of another account') }}</li>
 						</ul>
 					</div>
 				</div>
@@ -125,15 +148,16 @@
 </template>
 
 <script>
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 
 import AutocompleteInput from './AutocompleteInput.vue'
 import FaceMarkingStage from './FaceMarkingStage.vue'
 import FaceRegionList from './FaceRegionList.vue'
 import FaceSelectionPanel from './FaceSelectionPanel.vue'
+import OtherFacePanel from './OtherFacePanel.vue'
 import { addManualFace, addManualRegion, getFacesOfFile } from '../services/FacesService.js'
-import { errorText, stageFaceOf, stageRegionOf } from '../services/faceMarking.js'
+import { errorText, isOtherKey, otherKey, stageFaceOf, stageOtherFaceOf, stageRegionOf } from '../services/faceMarking.js'
 
 /** How long what was just saved is told over the photo */
 const NOTICE_MS = 4000
@@ -154,6 +178,7 @@ export default {
 		FaceMarkingStage,
 		FaceRegionList,
 		FaceSelectionPanel,
+		OtherFacePanel,
 	},
 
 	props: {
@@ -195,6 +220,14 @@ export default {
 			saveError: '',
 			/** The faces selected, in the order they were picked; several with Ctrl+click */
 			selectedFaceIds: [],
+			/** Whether the photo is one the user has faces of their own on: not one shared with them, unless they asked for that */
+			analyzed: true,
+			/** The faces the other accounts have on the photo, account by account */
+			others: [],
+			/** Whether they are drawn on a photo the user has faces of their own on */
+			showOthers: false,
+			/** The face of another account that is selected, as the photo knows it */
+			selectedOtherId: null,
 			/** The region the pointer is on in the list, shown on the photo */
 			highlightedRegionId: null,
 			/** What was just saved, told over the photo for a moment */
@@ -210,8 +243,42 @@ export default {
 			return generateUrl('/core/preview') + '?' + params
 		},
 
+		/** Marking is for the photos the user has faces of their own on. */
 		canDraw() {
-			return !!this.image && !this.saving
+			return !!this.image && !this.saving && this.analyzed
+		},
+
+		/** On a photo that is only shared, the faces of the others are all there is. */
+		othersShown() {
+			return this.others.length > 0 && (!this.analyzed || this.showOthers)
+		},
+
+		/** Whose the faces shown are, in a sentence. */
+		fromAccount() {
+			const users = this.others.map((other) => other.userName).join(', ')
+			return this.analyzed
+				? n('facerecognition',
+					'Shown are the faces of the account of {users}, not your own.',
+					'Shown are the faces of the accounts of {users}, not your own.',
+					this.others.length, { users })
+				: n('facerecognition',
+					'This photo and its faces come from the account of {users}.',
+					'This photo and its faces come from the accounts of {users}.',
+					this.others.length, { users })
+		},
+
+		/** The face of another account that is selected, with its account. */
+		selectedOther() {
+			if (this.selectedOtherId === null || !this.othersShown) {
+				return null
+			}
+			for (const other of this.others) {
+				const face = other.faces.find((candidate) => otherKey(candidate.id) === this.selectedOtherId)
+				if (face) {
+					return { face, other }
+				}
+			}
+			return null
 		},
 
 		/** The faces selected that are on the photo, in the order they were picked. */
@@ -227,9 +294,22 @@ export default {
 			}
 			// The smaller ones last, and so on top: a face inside the box of
 			// another one can still be clicked.
-			return [...this.faces]
+			const own = [...this.faces]
 				.sort((a, b) => b.width * b.height - a.width * a.height)
 				.map((face) => stageFaceOf(face, this.image, this.limits, this.manualSearch, this.selectedFaceIds.includes(face.id)))
+			if (!this.othersShown) {
+				return own
+			}
+			// In place of the own ones while they are asked for: a face both
+			// accounts have is at the same place, and two boxes on it tell
+			// nothing.
+			const theirs = []
+			for (const other of this.others) {
+				for (const face of other.faces) {
+					theirs.push(stageOtherFaceOf(face, other, this.image, otherKey(face.id) === this.selectedOtherId))
+				}
+			}
+			return theirs
 		},
 
 		stageRegions() {
@@ -241,6 +321,14 @@ export default {
 
 		hint() {
 			if (!this.image) {
+				return ''
+			}
+			if (!this.analyzed) {
+				return this.others.length
+					? t('facerecognition', 'Click a face to see whose it is. Zoom with the mouse wheel or two fingers, and move the photo with the middle mouse button or two fingers.')
+					: ''
+			}
+			if (this.selectedOther) {
 				return ''
 			}
 			if (this.selectedFaces.length) {
@@ -336,6 +424,8 @@ export default {
 				this.limits = answer.limits
 				this.manualSearch = answer.manualSearch
 				this.image = answer.image
+				this.analyzed = answer.analyzed !== false
+				this.others = answer.others ?? []
 				this.loaded = true
 				this.selectedFaceIds = this.selectedFaceIds.filter((id) => this.faces.some((face) => face.id === id))
 			} catch (error) {
@@ -360,6 +450,7 @@ export default {
 		onRect(drawn) {
 			this.rect = drawn
 			this.selectedFaceIds = []
+			this.selectedOtherId = null
 			this.saveError = ''
 			this.$nextTick(() => this.$refs.name?.focus())
 		},
@@ -377,6 +468,15 @@ export default {
 				return
 			}
 			this.rect = null
+			if (isOtherKey(faceId)) {
+				// One at a time, and never together with own ones: they are
+				// changed in another account, if at all.
+				this.selectedFaceIds = []
+				this.selectedOtherId = this.selectedOtherId === faceId ? null : faceId
+				this.$nextTick(() => this.$refs.otherPanel?.focusName())
+				return
+			}
+			this.selectedOtherId = null
 			if (!additive) {
 				this.selectedFaceIds = [faceId]
 			} else if (this.selectedFaceIds.includes(faceId)) {
@@ -397,6 +497,7 @@ export default {
 		async onChanged(message) {
 			this.showNotice(message)
 			this.selectedFaceIds = []
+			this.selectedOtherId = null
 			this.changed = true
 			await this.load()
 		},
@@ -692,6 +793,23 @@ export default {
 
 .facerecognition-marking-swatch.origin-manual {
 	border-color: #f1c40f;
+}
+
+.facerecognition-marking-swatch.origin-other {
+	border-color: #3498db;
+}
+
+.facerecognition-marking__from {
+	margin-inline-start: 12px;
+	padding: 2px 8px;
+	border-inline-start: 3px solid #3498db;
+	font-size: 0.85em;
+	font-weight: normal;
+}
+
+.facerecognition-marking__others {
+	margin: 0;
+	font-size: 0.9em;
 }
 
 .facerecognition-marking-swatch.clustering-pending {

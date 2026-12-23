@@ -752,6 +752,7 @@ class BackupRestoreTest extends ManualFaceIntegrationTestCase {
 				$this->settings(),
 				$this->uid()),
 			$this->imports(),
+			$this->container->query(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			$this->uid());
 	}
 

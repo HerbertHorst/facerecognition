@@ -98,6 +98,7 @@ class ManualRegionTest extends ManualFaceIntegrationTestCase {
 			$this->regionMapper,
 			$this->container->query(ManualFaceService::class),
 			$this->container->query(FileService::class),
+			$this->container->query(\OCA\FaceRecognition\Service\SharedFacesService::class),
 			$uid);
 	}
 

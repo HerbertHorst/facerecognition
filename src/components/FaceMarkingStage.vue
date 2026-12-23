@@ -513,6 +513,10 @@ export default {
 	border-color: #2ecc71;
 }
 
+.face-box.origin-other {
+	border-color: #3498db;
+}
+
 .face-box.origin-manual {
 	border-color: #f1c40f;
 }

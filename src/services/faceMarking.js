@@ -188,7 +188,45 @@ export function stageFaceOf(face, image, limits, manualSearch, selected) {
 		title: [nameOf(face), ...describe(face, limits, manualSearch)].join(' '),
 		// An ignored face is only a faint box, without a label that would
 		// clutter the photo. Marked by hand shows without colours too.
-		label: face.ignored ? '' : (face.origin === 'manual' ? '✎ ' : '') + (face.personName || '?'),
+		// A name another account gave is a question, until the user says so.
+		label: face.ignored ? '' : (face.origin === 'manual' ? '✎ ' : '') + (face.personName || (face.suggestion ? face.suggestion.name + '?' : '?')),
+	}
+}
+
+/** What tells a face of another account from an own one, among the ids of the photo */
+const OTHER_PREFIX = 'other-'
+
+/**
+ * @param {number} faceId a face of another account
+ */
+export function otherKey(faceId) {
+	return OTHER_PREFIX + faceId
+}
+
+/**
+ * @param {number|string} key what the photo says was clicked
+ */
+export function isOtherKey(key) {
+	return typeof key === 'string' && key.startsWith(OTHER_PREFIX)
+}
+
+/**
+ * A face of another account as the photo draws it.
+ *
+ * @param {object} face a face among the ones of another account
+ * @param {object} other the account: user, userName, canEdit
+ * @param {{width: number, height: number}} image the size of the photo
+ * @param {boolean} selected whether the user picked it
+ */
+export function stageOtherFaceOf(face, other, image, selected) {
+	const name = face.personName || '?'
+	return {
+		id: otherKey(face.id),
+		rect: fractionsOf(face, image),
+		classes: ['origin-other', 'clustering-participating', { selected }],
+		title: t('facerecognition', '{name}, in the account of {user}', { name: face.personName || t('facerecognition', 'Unnamed person'), user: other.userName }),
+		// Whose it is stands in the title of the dialog, once for all of them.
+		label: name,
 	}
 }
 
