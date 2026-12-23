@@ -59,7 +59,7 @@
 						<p v-if="hint" class="facerecognition-marking__hint">
 							{{ hint }}
 						</p>
-						<p v-if="image && !manualSearch" class="facerecognition-marking-note">
+						<p v-if="image && analyzed && !manualSearch" class="facerecognition-marking-note">
 							{{ t('facerecognition', 'A face you mark is saved with its name on this photo. It is not searched for in other photos, since the administrator has not enabled the search of marked areas.') }}
 						</p>
 

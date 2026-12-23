@@ -131,7 +131,16 @@ export default {
 				event.preventDefault()
 				event.stopPropagation()
 			}
-			this.doNameSubmit(this.person, this.person.suggestion.name)
+			// Only this face: the other account named the face of this
+			// photo, and not the others of the group.
+			Axios.put(generateUrl('/apps/facerecognition/cluster/' + this.person.cluster_id), {
+				name: this.person.suggestion.name,
+				face_id: this.person.face_id,
+			}).then(() => {
+				emit('facerecognition:person:updated')
+			}).catch((error) => {
+				console.error('Error naming the face', error)
+			})
 		},
 
 		cancelEdit() {
