@@ -60,6 +60,28 @@ class ImageMapper extends QBMapper {
 	}
 
 	/**
+	 * The accounts that have an image of a file: a photo that is shared keeps
+	 * its file id in every account, and each of them that analyzes it has a
+	 * row of its own for it.
+	 *
+	 * @return array<string, int> [userId => imageId]
+	 */
+	public function findUsersOfFile(int $fileId, int $modelId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'user')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('file', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('model', $qb->createNamedParameter($modelId, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$users = [];
+		while ($row = $result->fetch()) {
+			$users[(string) $row['user']] = (int) $row['id'];
+		}
+		$result->closeCursor();
+		return $users;
+	}
+
+	/**
 	 * @param string $userId Id of user
 	 * @param int $modelId Id of model to get
 	 *
