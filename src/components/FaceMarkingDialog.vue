@@ -284,14 +284,16 @@ export default {
 			if (!this.othersShown) {
 				return own
 			}
-			// Under the own ones, which are what the user works on.
+			// On top of the own ones while they are asked for: a face both
+			// accounts have is at the same place, and only the one on top can
+			// be clicked.
 			const theirs = []
 			for (const other of this.others) {
 				for (const face of other.faces) {
 					theirs.push(stageOtherFaceOf(face, other, this.image, otherKey(face.id) === this.selectedOtherId))
 				}
 			}
-			return [...theirs, ...own]
+			return [...own, ...theirs]
 		},
 
 		stageRegions() {

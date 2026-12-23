@@ -2,6 +2,24 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+- Photos another account shares can be managed by the account they are shared
+  with. In the personal settings, under "Shared photos", an account can ask
+  for the photos shared with it to be analyzed like its own: the faces on them
+  are its own then, to name, merge and correct, and nothing changes for the
+  account that shares them. It is off unless the account asks for it, and the
+  hidden `handle_shared_files` app setting still switches it on for everybody.
+  A photo that is uploaded, replaced or deleted in a shared folder is now
+  followed in every account that analyzes it, and so are new and removed
+  shares.
+- The names another account gave are proposed: a face nobody named yet, at the
+  place where another account that sees the same photo named one, carries that
+  name as a proposal, in the People tab, in the dialog to mark faces and when
+  naming a group in the personal settings. A proposal is never applied by
+  itself.
+- An account can let the accounts it shares photos with correct its faces
+  ("Shared photos" in the personal settings, off by default). Who may change a
+  photo both see can then say who a single face of that account on it is, or
+  take a wrong name away. It is always one face, never a whole person.
 - Support images in HEIC/HEIF, TIFF and AVIF out of the box. Each format is only
   enabled when the active image backend can actually decode it, so no file is
   indexed just to fail later: locally they need the Imagick extension with the
